@@ -1,0 +1,16 @@
+classpath:C:\Users\Vu\.m2\repository\io\grpc\grpc-netty-shaded\1.86.0\grpc-netty-shaded-1.86.0.jar	10918645:1795507202000
+classpath:C:\Users\Vu\.m2\repository\io\grpc\grpc-core\1.86.0\grpc-core-1.86.0.jar	667409:1795507202000
+classpath:C:\Users\Vu\.m2\repository\com\google\guava\guava\33.7.2-android\guava-33.7.2-android.jar	2982159:1790693248000
+classpath:C:\Users\Vu\.m2\repository\com\google\guava\failureaccess\1.0.3\failureaccess-1.0.3.jar	10763:1742400951000
+classpath:C:\Users\Vu\.m2\repository\com\google\guava\listenablefuture\9999.0-empty-to-avoid-conflict-with-guava\listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar	2199:1536694843000
+classpath:C:\Users\Vu\.m2\repository\org\jspecify\jspecify\1.0.1\jspecify-1.0.1.jar	3064:1785364862000
+classpath:C:\Users\Vu\.m2\repository\com\google\j2objc\j2objc-annotations\3.1\j2objc-annotations-3.1.jar	16762:1755193789000
+classpath:C:\Users\Vu\.m2\repository\com\google\errorprone\error_prone_annotations\2.51.0\error_prone_annotations-2.51.0.jar	20730:1792660327000
+classpath:C:\Users\Vu\.m2\repository\io\grpc\grpc-api\1.86.0\grpc-api-1.86.0.jar	347396:1795507201000
+classpath:C:\Users\Vu\.m2\repository\org\codehaus\mojo\animal-sniffer-annotations\1.28\animal-sniffer-annotations-1.28.jar	3194:1789159879000
+classpath:C:\Users\Vu\.m2\repository\io\grpc\grpc-protobuf\1.86.0\grpc-protobuf-1.86.0.jar	5204:1795507201000
+classpath:C:\Users\Vu\.m2\repository\com\google\code\findbugs\jsr305\3.0.2\jsr305-3.0.2.jar	19936:1797388527156
+classpath:C:\Users\Vu\.m2\repository\com\google\api\grpc\proto-google-common-protos\2.64.1\proto-google-common-protos-2.64.1.jar	2861414:1768345865000
+classpath:C:\Users\Vu\.m2\repository\io\grpc\grpc-stub\1.86.0\grpc-stub-1.86.0.jar	61670:1795507202000
+classpath:C:\Users\Vu\.m2\repository\io\grpc\grpc-services\1.86.0\grpc-services-1.86.0.jar	951302:1795507202000
+classpath:C:\Users\Vu\.m2\repository\com\google\protobuf\protobuf-java\4.37.1\protobuf-java-4.37.1.jar	1827218:1797627611000

@@ -1,0 +1,8 @@
+--java_out=C:\blueway_dev\pirate-cloud\target\generated-sources\protobuf
+--plugin=protoc-gen-0_cf599d6331e1ba259b5bebbb03b8409d2cc04378=C:\blueway_dev\pirate-cloud\target\protobuf-maven-plugin\generate\default\artifacts\protoc-gen-grpc-java-cfec9992e00964e73e3704a256e793a8a8a73d8f.exe
+--0_cf599d6331e1ba259b5bebbb03b8409d2cc04378_out=C:\blueway_dev\pirate-cloud\target\generated-sources\protobuf
+C:\blueway_dev\pirate-cloud\src\main\proto\chat\v1\chat_service.proto
+--proto_path=C:\blueway_dev\pirate-cloud\src\main\proto
+--proto_path=C:\blueway_dev\pirate-cloud\target\protobuf-maven-plugin\generate\default\archives\grpc-services-1.86.0-57e0720e865c58fc8ca5cfcc77493166c6df541e
+--proto_path=C:\blueway_dev\pirate-cloud\target\protobuf-maven-plugin\generate\default\archives\protobuf-java-4.37.1-ba2404dedbde31e2a935f795d75607a84607cb3d
+--proto_path=C:\blueway_dev\pirate-cloud\target\protobuf-maven-plugin\generate\default\archives\proto-google-common-protos-2.64.1-f1729575f0752a060f55a1e81aa2a3c4d709db54
