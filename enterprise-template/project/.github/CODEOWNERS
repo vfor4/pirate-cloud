@@ -1,0 +1,5 @@
+# The harness can run commands on every developer's machine, so changes to it need an owner's review.
+/CLAUDE.md          @YOUR-ORG/order-team
+/.claude/           @YOUR-ORG/platform-team
+/.mcp.json          @YOUR-ORG/platform-team
+/.github/           @YOUR-ORG/platform-team

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Compile, then run. The app's stdin stays attached to your terminal.
+set -e
+cd "$(dirname "$0")"
+../mvnw -q compile
+[ -d target/lib ] || ../mvnw -q dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/lib
+exec java -cp "target/classes:target/lib/*" harness.Main "$@"

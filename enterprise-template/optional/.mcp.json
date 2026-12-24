@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "tickets": {
+      "type": "http",
+      "url": "${TICKETS_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${TICKETS_MCP_TOKEN}"
+      }
+    }
+  }
+}

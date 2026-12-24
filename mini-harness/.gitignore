@@ -1,0 +1,5 @@
+target/
+.env
+playground/.harness/memory.md
+playground/.harness/features.json
+playground/.harness/progress.md
