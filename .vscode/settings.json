@@ -1,0 +1,17 @@
+{
+  "java.jdt.ls.java.home": "/home/vu/.sdkman/candidates/java/21.0.13.1+2-tem",
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-21",
+      "path": "/home/vu/.sdkman/candidates/java/21.0.13.1+2-tem",
+      "default": true
+    }
+  ],
+  "maven.terminal.customEnv": [
+    {
+      "environmentVariable": "JAVA_HOME",
+      "value": "/home/vu/.sdkman/candidates/java/21.0.13.1+2-tem"
+    }
+  ],
+  "java.configuration.updateBuildConfiguration": "automatic"
+}
