@@ -1,0 +1,18 @@
+<main id="log" aria-live="polite"></main>
+<section id="todos" hidden></section>
+<footer>
+  <div id="status"></div>
+  <textarea id="input" rows="3" placeholder="Ask about your code or request a change. / for commands"></textarea>
+  <div class="row">
+    <label>Mode
+      <select id="mode">
+        <option value="default">ask before changes</option>
+        <option value="acceptEdits">accept edits</option>
+        <option value="plan">plan only</option>
+      </select>
+    </label>
+    <span class="grow"></span>
+    <button id="stop" class="secondary" hidden>Stop</button>
+    <button id="send">Send</button>
+  </div>
+</footer>

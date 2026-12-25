@@ -1,0 +1,1 @@
+In UserStore, replace the method get by "Optional<User> findById(int id)", so that nobody can forget that a user may not exist. Change all callers. Their behaviour must stay the same. The old method must be gone.

@@ -1,0 +1,1 @@
+Add a method "void move(int from, int to)" to Playlist. It moves the song at index "from" so that it ends up at index "to". The other songs keep their order. The current song must stay the same song, wherever it ends up. If one of the two indexes does not exist, throw an IndexOutOfBoundsException and change nothing.

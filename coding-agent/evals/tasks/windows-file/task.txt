@@ -1,0 +1,1 @@
+In Messages.java, change the text of EMPTY to "Bitte wählen Sie zuerst etwas aus". Leave the rest of the file exactly as it is.

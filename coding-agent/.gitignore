@@ -1,0 +1,7 @@
+build/
+.gradle/
+node_modules/
+extension/out/
+extension/engine/
+*.vsix
+evals/results/
