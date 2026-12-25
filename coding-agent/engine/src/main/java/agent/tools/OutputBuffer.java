@@ -1,6 +1,8 @@
 package agent.tools;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
@@ -21,6 +23,16 @@ final class OutputBuffer {
         int toHead = Math.min(length, HEAD - head.size());
         head.write(bytes, 0, toHead);
         for (int i = toHead; i < length; i++) tail[(int) (tailBytes++ % TAIL)] = bytes[i];
+    }
+
+    /** Returns at the end of the stream, or when the program behind it was killed. */
+    void readAll(InputStream in) {
+        byte[] buffer = new byte[8192];
+        try {
+            for (int n; (n = in.read(buffer)) >= 0; ) add(buffer, n);
+        } catch (IOException e) {
+            // The process was killed. What arrived so far is all there is.
+        }
     }
 
     synchronized String text() {

@@ -47,7 +47,7 @@ final class SdkMapper {
         var cache = CacheControlEphemeral.builder().build();
         var params = MessageCreateParams.builder()
                 .model(model)
-                .maxTokens(maxOutputTokens)
+                .maxTokens(request.maxOutputTokens() > 0 ? request.maxOutputTokens() : maxOutputTokens)
                 .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.of(effort)).build())
                 // Without this, thinking blocks arrive empty and the Inspector has nothing to show.
                 .thinking(ThinkingConfigAdaptive.builder().display(ThinkingConfigAdaptive.Display.SUMMARIZED).build())

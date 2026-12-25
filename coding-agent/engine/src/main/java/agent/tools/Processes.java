@@ -21,7 +21,7 @@ public final class Processes {
     private static final boolean WINDOWS = File.separatorChar == '\\';
 
     /** @param complete false if the program was stopped because of the time limit or too much output */
-    record Result(int exitCode, String out, String err, boolean complete) {}
+    public record Result(int exitCode, String out, String err, boolean complete) {}
 
     private Processes() {}
 
@@ -51,7 +51,7 @@ public final class Processes {
     }
 
     /** @param stdin text for the program. Anything from the model goes here: Java cannot quote it safely on Windows. */
-    static Result run(List<String> command, String stdin, Path folder, Duration timeout, int maxBytes)
+    public static Result run(List<String> command, String stdin, Path folder, Duration timeout, int maxBytes)
             throws IOException, InterruptedException {
         var builder = new ProcessBuilder(command).directory(folder.toFile());
         removeApiKey(builder);
@@ -75,6 +75,21 @@ public final class Processes {
         } finally {
             killTree(process);
         }
+    }
+
+    /** Does something in another thread and waits for it, even if this thread is interrupted meanwhile. */
+    static void uninterruptibly(Runnable action) {
+        Thread thread = Thread.ofPlatform().start(action);
+        boolean interrupted = false;
+        while (true) {
+            try {
+                thread.join();
+                break;
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
     }
 
     private record Output(String text, boolean cut) {}

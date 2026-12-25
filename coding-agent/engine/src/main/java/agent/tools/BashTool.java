@@ -11,7 +11,7 @@ public final class BashTool implements Tool {
     private static final int DEFAULT_SECONDS = 120;
     private static final int MAX_SECONDS = 600;
 
-    private static final ToolSpec SPEC = ToolSpec.of("Bash", """
+    private static final String DESCRIPTION = """
             Runs a command in bash and returns its output and exit code.
 
             Use it to build, to run tests and for git. Do not use it to read, search or change files: Read, Glob, \
@@ -23,23 +23,26 @@ public final class BashTool implements Tool {
             one line.
             - Nobody can type into the command. Use options such as --yes for programs that ask questions.
             - Programs left running in the background are stopped when the command ends.
-            - On Windows this is Git Bash. Use / in paths, and /c/folder instead of C:\\folder.
-            - Time limit: %d seconds, up to %d with timeoutSeconds. Long output is cut in the middle.""".formatted(DEFAULT_SECONDS, MAX_SECONDS), """
+            %s
+            - Time limit: %d seconds, up to %d with timeoutSeconds. Long output is cut in the middle.""";
+    private static final String SCHEMA = """
             {"type": "object", "required": ["command"], "additionalProperties": false, "properties": {
               "command": {"type": "string", "description": "The bash command"},
-              "timeoutSeconds": {"type": "integer", "description": "Time limit in seconds. Default: 120"}}}""");
+              "timeoutSeconds": {"type": "integer", "description": "Time limit in seconds. Default: 120"}}}""";
 
     private final Workspace workspace;
-    private final Shell shell;
+    private final CommandRunner commands;
+    private final ToolSpec spec;
 
-    public BashTool(Workspace workspace, Shell shell) {
+    public BashTool(Workspace workspace, CommandRunner commands) {
         this.workspace = workspace;
-        this.shell = shell;
+        this.commands = commands;
+        this.spec = ToolSpec.of("Bash", DESCRIPTION.formatted(commands.describe(), DEFAULT_SECONDS, MAX_SECONDS), SCHEMA);
     }
 
     @Override
     public ToolSpec spec() {
-        return SPEC;
+        return spec;
     }
 
     @Override
@@ -57,7 +60,7 @@ public final class BashTool implements Tool {
     @Override
     public ToolOutcome run(JsonNode input, CancelToken cancel) throws IOException, InterruptedException {
         int seconds = Math.clamp(input.path("timeoutSeconds").asInt(DEFAULT_SECONDS), 1, MAX_SECONDS);
-        Shell.Result result = shell.run(command(input), workspace.root(), Duration.ofSeconds(seconds));
+        CommandRunner.Result result = commands.run(command(input), workspace.root(), Duration.ofSeconds(seconds));
         if (result.timedOut()) {
             return ToolOutcome.error(result.output() + "\n[Stopped after " + seconds + " seconds. The output above is "
                     + "not complete. Use a longer timeoutSeconds only if the command was still making progress.]");

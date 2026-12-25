@@ -2,7 +2,6 @@ package agent.tools;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,8 +13,8 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
-/** Runs one bash command and makes sure that nothing of it keeps running afterwards. */
-public final class Shell {
+/** Runs one bash command on this computer and makes sure that nothing of it keeps running afterwards. */
+public final class Shell implements CommandRunner {
 
     private static final boolean WINDOWS = File.separatorChar == '\\';
 
@@ -46,8 +45,6 @@ public final class Shell {
             done 2>/dev/null
             """;
 
-    public record Result(String output, int exitCode, boolean timedOut) {}
-
     private final Path bash;
 
     public Shell(Path bash) {
@@ -77,6 +74,12 @@ public final class Shell {
         return places.stream().filter(Files::isRegularFile).findFirst();
     }
 
+    @Override
+    public String describe() {
+        return "- On Windows this is Git Bash. Use / in paths, and /c/folder instead of C:\\folder.";
+    }
+
+    @Override
     public Result run(String command, Path folder, Duration timeout) throws IOException, InterruptedException {
         return run(command, "", folder, timeout);
     }
@@ -102,7 +105,7 @@ public final class Shell {
             Process process = builder.start();
             process.getOutputStream().close();
             var output = new OutputBuffer();
-            Thread reader = Thread.ofPlatform().daemon().start(() -> copy(process.getInputStream(), output));
+            Thread reader = Thread.ofPlatform().daemon().start(() -> output.readAll(process.getInputStream()));
             boolean finished = false;
             try {
                 finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
@@ -117,18 +120,9 @@ public final class Shell {
         }
     }
 
-    private static void copy(InputStream in, OutputBuffer output) {
-        byte[] buffer = new byte[8192];
-        try {
-            for (int n; (n = in.read(buffer)) >= 0; ) output.add(buffer, n);
-        } catch (IOException e) {
-            // The process was killed. What arrived so far is all there is.
-        }
-    }
-
     /** Runs in its own thread: a second cancel must not interrupt the cleaning up. */
     private void stop(Process process, Path groupFile, Path temp) {
-        Thread cleaner = Thread.ofPlatform().start(() -> {
+        Processes.uninterruptibly(() -> {
             List<ProcessHandle> victims = new ArrayList<>(process.descendants().toList());
             try {
                 Path script = Files.writeString(temp.resolve("stop.sh"), STOP_GROUP);
@@ -146,16 +140,6 @@ public final class Shell {
             victims.forEach(ProcessHandle::destroyForcibly);
             process.destroyForcibly();
         });
-        boolean interrupted = false;
-        while (true) {
-            try {
-                cleaner.join();
-                break;
-            } catch (InterruptedException e) {
-                interrupted = true;
-            }
-        }
-        if (interrupted) Thread.currentThread().interrupt();
     }
 
     private static void delete(Path folder) {
