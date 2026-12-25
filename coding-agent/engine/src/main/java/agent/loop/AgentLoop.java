@@ -2,6 +2,7 @@ package agent.loop;
 
 import agent.context.Compactor;
 import agent.context.ContextBuilder;
+import agent.hooks.Hooks;
 import agent.llm.CancelledException;
 import agent.llm.LlmClient;
 import agent.llm.LlmException;
@@ -28,11 +29,15 @@ public final class AgentLoop {
     /** After this many cut-off answers in one turn, the model is clearly not going to fit into the limit. */
     private static final int MAX_CUT_OFFS = 2;
 
+    /** How often per turn a stop hook can send the agent back to work. Otherwise a strict hook would never end. */
+    private static final int MAX_STOP_OBJECTIONS = 3;
+
     private final LlmClient llm;
     private final ContextBuilder context;
     private final Compactor compactor;
     private final ToolExecutor tools;
     private final LoopLimits limits;
+    private final Hooks hooks;
     private final EventSink events;
 
     private final StreamListener streamToEvents = new StreamListener() {
@@ -54,12 +59,13 @@ public final class AgentLoop {
 
     public AgentLoop(
             LlmClient llm, ContextBuilder context, Compactor compactor, ToolExecutor tools, LoopLimits limits,
-            EventSink events) {
+            Hooks hooks, EventSink events) {
         this.llm = llm;
         this.context = context;
         this.compactor = compactor;
         this.tools = tools;
         this.limits = limits;
+        this.hooks = hooks;
         this.events = events;
     }
 
@@ -68,6 +74,7 @@ public final class AgentLoop {
         history.append(request);
         var guard = new LoopGuard(limits);
         int cutOffs = 0;
+        int stopObjections = 0;
         boolean madeRoom = false;
 
         while (true) {
@@ -95,6 +102,16 @@ public final class AgentLoop {
             switch (response.stop()) {
                 case END_TURN, STOP_SEQUENCE -> {
                     keepWithoutRunning(history, answer, "Not run: you ended your turn.");
+                    if (stopObjections < MAX_STOP_OBJECTIONS) {
+                        Optional<String> objection = hooks.onStop(answer.text(), cancel);
+                        if (objection.isPresent()) {
+                            stopObjections++;
+                            events.emit(new AgentEvent.Notice("A stop hook sends the agent back: " + objection.get()));
+                            history.append(Msg.User.text("[You are not done yet. A hook of the user checked your work "
+                                    + "and reports: " + objection.get() + "]"));
+                            continue;
+                        }
+                    }
                     return finish(guard, TurnEnd.COMPLETED,
                             answer.text().isBlank() ? "(The model gave no answer.)" : answer.text());
                 }
@@ -110,6 +127,7 @@ public final class AgentLoop {
                     }
                     history.append(answer);
                     history.append(new Msg.User(List.copyOf(tools.runAll(calls, cancel))));
+                    guard.recordCost(tools.takeCost());
                 }
                 case MAX_TOKENS -> {
                     // A cut-off call can look complete, for example with an empty input. So none of them may run.

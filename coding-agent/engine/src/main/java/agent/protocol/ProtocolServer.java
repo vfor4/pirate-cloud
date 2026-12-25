@@ -3,6 +3,7 @@ package agent.protocol;
 import agent.AgentFactory;
 import agent.config.Config;
 import agent.llm.CancelledException;
+import agent.llm.Usage;
 import agent.loop.CancelToken;
 import agent.permission.ApprovalRequest;
 import agent.permission.Approver;
@@ -63,6 +64,7 @@ public final class ProtocolServer implements EventSink, Approver {
     private volatile Running running;
     private double turnCost;
     private double sessionCost;
+    private volatile long contextTokens;
 
     public ProtocolServer(BufferedReader in, PrintStream out, SessionOpener opener) {
         this.in = in;
@@ -228,15 +230,11 @@ public final class ProtocolServer implements EventSink, Approver {
                     .put("status", finished.status().name().toLowerCase(Locale.ROOT))
                     .put("text", finished.text()).put("durationMs", finished.millis()));
             case AgentEvent.ModelCallFinished(var usage) -> {
-                turnCost += usage.costUsd();
-                sessionCost += usage.costUsd();
-                send(forTurn("usage_update", turnId)
-                        .put("input", usage.input()).put("output", usage.output())
-                        .put("cacheRead", usage.cacheRead()).put("cacheWrite", usage.cacheWrite())
-                        .put("turnCostUsd", turnCost).put("sessionCostUsd", sessionCost)
-                        .put("contextTokens", usage.contextTokens())
-                        .put("contextBudget", config.context().budgetTokens()));
+                contextTokens = usage.contextTokens();
+                send(usage(turnId, usage));
             }
+            // It has a conversation of its own, so it does not change how full this one is.
+            case AgentEvent.SubagentCallFinished(var usage) -> send(usage(turnId, usage));
             case AgentEvent.TodosChanged(var items) -> {
                 ObjectNode message = forTurn("todo_update", turnId);
                 var list = message.putArray("items");
@@ -255,6 +253,16 @@ public final class ProtocolServer implements EventSink, Approver {
                         .put("text", result.text()).put("steps", result.steps()).put("costUsd", result.costUsd()));
             }
         }
+    }
+
+    private synchronized ObjectNode usage(String turnId, Usage usage) {
+        turnCost += usage.costUsd();
+        sessionCost += usage.costUsd();
+        return forTurn("usage_update", turnId)
+                .put("input", usage.input()).put("output", usage.output())
+                .put("cacheRead", usage.cacheRead()).put("cacheWrite", usage.cacheWrite())
+                .put("turnCostUsd", turnCost).put("sessionCostUsd", sessionCost)
+                .put("contextTokens", contextTokens).put("contextBudget", config.context().budgetTokens());
     }
 
     @Override

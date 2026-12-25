@@ -25,8 +25,7 @@ public final class UserMessageBuilder {
     }
 
     List<Block> build(String request, EditorContext editor, List<Msg> history) {
-        List<Block> blocks = new ArrayList<>();
-        instructions.loadIfNew(history).ifPresent(blocks::add);
+        List<Block> blocks = new ArrayList<>(instructions.loadIfNew(history));
         if (editor != null) {
             String description = describe(editor);
             if (description != null) blocks.add(new Block.Text(description));

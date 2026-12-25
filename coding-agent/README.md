@@ -2,7 +2,7 @@
 
 A small coding agent, built to learn how an agent harness works. The engine is plain Java 21 with a hand-written agent loop. It runs in VS Code or in the terminal.
 
-**Status: Phase 5.** The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step. Long conversations are summarized, and old sessions can be resumed.
+**Status: Phase 6.** The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step. Long conversations are summarized, and old sessions can be resumed. Hooks, skills, subagents and MCP servers extend it.
 
 ## Build and test
 
@@ -83,6 +83,18 @@ Set it with `--mode` or `/mode`. Rules make exceptions. **Deny wins over ask, an
 
 To try it, copy `samples/price` somewhere, start the agent there and ask it to fix the failing test.
 
+## Extend it
+
+| What | Where |
+|---|---|
+| **Skills:** instructions the agent loads when they fit | `.agent/skills/<name>/SKILL.md` in the project, or `~/.coding-agent/skills/<name>/SKILL.md` |
+| **Hooks:** your scripts that can stop a tool call or send the agent back to work | `~/.coding-agent/settings.json` |
+| **MCP servers:** programs that bring more tools | `~/.coding-agent/settings.json` |
+
+Working examples are in [samples/extensions](samples/extensions), and [Phase 6](docs/phase-6.md) explains them. Hooks and MCP servers are programs that run with your rights, so they are never read from a project.
+
+The agent can also start helpers that search the project on a cheaper model. They can only read. Their cost counts towards the limit of the turn.
+
 ## Settings
 
 The defaults are in [default-config.json](engine/src/main/resources/default-config.json). Put only the values you want to change into your own file and pass it with `--config`. A model needs a price there, otherwise the cost limit could not work.
@@ -116,4 +128,5 @@ Ten small tasks, judged by tests the agent cannot see, to measure which parts of
 - [Phase 3: VS Code](docs/phase-3.md)
 - [Phase 4: context engineering](docs/phase-4.md)
 - [Phase 5: evals](docs/phase-5.md)
+- [Phase 6: hooks, skills, subagents and MCP](docs/phase-6.md)
 - [Decisions for you to review](docs/review-later.md)

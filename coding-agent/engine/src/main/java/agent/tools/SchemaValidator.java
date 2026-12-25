@@ -5,8 +5,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Checks tool input before the tool runs. The model usually follows the schema, but nothing guarantees it. Supports
- * only what our own tools use: flat objects with typed, required and enum properties.
+ * Checks tool input before the tool runs. The model usually follows the schema, but nothing guarantees it. Checks
+ * only the top level: typed, required and enum properties. That covers our own tools. An MCP server has to check the
+ * rest itself.
  */
 public final class SchemaValidator {
 
@@ -17,6 +18,9 @@ public final class SchemaValidator {
         if (input == null || !input.isObject()) return List.of("The input must be a JSON object.");
         List<String> problems = new ArrayList<>();
         JsonNode properties = schema.path("properties");
+        // Strict unless the schema says otherwise, because an unknown name is nearly always a mistake of the model.
+        JsonNode additional = schema.path("additionalProperties");
+        boolean open = additional.isObject() || additional.asBoolean(false);
 
         for (JsonNode required : schema.path("required")) {
             if (!input.hasNonNull(required.asText())) {
@@ -25,6 +29,7 @@ public final class SchemaValidator {
         }
         input.fields().forEachRemaining(field -> {
             JsonNode property = properties.get(field.getKey());
+            if (property == null && open) return;
             if (property == null) {
                 List<String> known = new ArrayList<>();
                 properties.fieldNames().forEachRemaining(known::add);

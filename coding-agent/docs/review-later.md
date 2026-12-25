@@ -40,3 +40,16 @@ You asked me to finish all phases without waiting for you. These are the points 
 | The agent's rights during an eval | Edits allowed, only `bash test.sh` allowed, everything else denied | Allow all commands, which is only reasonable in a container (Phase 7) |
 | Size of the tasks | Small, so that a run costs cents. They may be too easy to show the value of a task list | A few long tasks. I would add them after the first real results |
 | Reference solutions in the repository | Yes, in `solution/`, so a free test can prove that each task works. The agent gets a copy without them | Keep them somewhere else |
+
+## Phase 6: Hooks, skills, subagents and MCP
+
+| Question | My choice | The other option |
+|---|---|---|
+| Can a project bring hooks or MCP servers? | No, only your own folder. They are programs | Yes, after a question whether you trust the project |
+| Can a project bring skills? | Yes, they are only text. Yours win if the name is the same | Only your own |
+| Order of hook and permission question | The hook first, so you never approve something that is then blocked | The question first |
+| A hook that crashes | Before a tool: blocked. At the stop: ignored, because sending the agent back costs money | The same everywhere |
+| How often can a stop hook send the agent back? | 3 times per turn | No limit, only the limits of the turn |
+| Subagent | `claude-haiku-5-5`, only Read, Glob and Grep, at most 25 steps or $0.25 | The main model: better, about 20 times the price |
+| Do MCP tools that "only read" need approval? | Yes, always, until you add a rule | Believe the server |
+| Which MCP features? | Local servers and tools | Also HTTP servers, resources and prompts |

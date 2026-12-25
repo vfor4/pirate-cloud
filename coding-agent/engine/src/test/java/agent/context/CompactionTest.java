@@ -76,7 +76,7 @@ class CompactionTest {
 
     @Test
     void aLongTaskIsFinishedAcrossSeveralSummaries() throws Exception {
-        TestAgent agent = agent(3000);
+        TestAgent agent = agent(4500);
         agent.write("AGENT.md", "Always use tabs.");
         for (int i = 0; i < FILES; i++) agent.write("f" + i + ".txt", "old " + i + "\n" + "some text\n".repeat(150));
         agent.llm.behaves(CompactionTest::forgetfulWorker);

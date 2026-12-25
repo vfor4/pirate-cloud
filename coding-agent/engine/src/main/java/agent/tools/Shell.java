@@ -26,7 +26,7 @@ public final class Shell {
      */
     private static final String WRAPPER = """
             set -m
-            "$BASH" "$1" </dev/null &
+            "$BASH" "$1" <"$3" &
             exec 2>/dev/null
             echo $! > "$2"
             wait $!
@@ -46,7 +46,7 @@ public final class Shell {
             done 2>/dev/null
             """;
 
-    record Result(String output, int exitCode, boolean timedOut) {}
+    public record Result(String output, int exitCode, boolean timedOut) {}
 
     private final Path bash;
 
@@ -77,15 +77,23 @@ public final class Shell {
         return places.stream().filter(Files::isRegularFile).findFirst();
     }
 
-    Result run(String command, Path folder, Duration timeout) throws IOException, InterruptedException {
+    public Result run(String command, Path folder, Duration timeout) throws IOException, InterruptedException {
+        return run(command, "", folder, timeout);
+    }
+
+    /** @param stdin text for the command to read */
+    public Result run(String command, String stdin, Path folder, Duration timeout)
+            throws IOException, InterruptedException {
         Path temp = Files.createTempDirectory("agent-command");
         try {
             // Files instead of arguments, because Java cannot pass quotes safely to a program on Windows.
             Path script = Files.writeString(temp.resolve("command.sh"), command + "\n");
             Path wrapper = Files.writeString(temp.resolve("wrapper.sh"), WRAPPER);
+            Path input = Files.writeString(temp.resolve("stdin"), stdin);
             Path groupFile = temp.resolve("group");
             var builder = new ProcessBuilder(
-                    bash.toString(), wrapper.toString(), script.toString(), groupFile.toString());
+                    bash.toString(), wrapper.toString(), script.toString(), groupFile.toString(),
+                    input.toString());
             builder.directory(folder.toFile()).redirectErrorStream(true);
             Processes.removeApiKey(builder);
             // Otherwise git may wait for a key press or a password that never comes.

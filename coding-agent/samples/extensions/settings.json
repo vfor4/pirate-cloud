@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "beforeTool": [{"tool": "Bash", "command": "bash SAMPLES/hooks/no-push.sh"}],
+    "afterTool": [{"tool": "Edit|Write", "command": "bash SAMPLES/hooks/no-tabs.sh"}],
+    "stop": [{"command": "bash SAMPLES/hooks/tests-must-pass.sh", "timeoutSeconds": 120}]
+  },
+  "mcpServers": {
+    "notes": {"command": "node", "args": ["SAMPLES/notes-server.mjs"]}
+  }
+}

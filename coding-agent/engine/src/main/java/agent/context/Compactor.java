@@ -136,16 +136,13 @@ public final class Compactor {
     }
 
     private Msg.User newStart(String summary, Msg.User request) {
-        List<Block> blocks = new ArrayList<>();
-        var project = instructions.load();
-        project.ifPresent(blocks::add);
+        List<Block> blocks = new ArrayList<>(instructions.load());
         blocks.add(new Block.Text(SUMMARY_HEADER + summary));
         if (!todos.items().isEmpty()) blocks.add(new Block.Text("[Your task list]\n" + todos.asText()));
         if (request != null) {
             blocks.add(new Block.Text("[The request you are working on, word for word. Go on with the next step.]"));
             request.blocks().stream()
-                    .filter(block -> !(block instanceof Block.Text(String text)
-                            && text.startsWith(ProjectInstructions.HEADER))) // it is already above, maybe newer
+                    .filter(block -> !ProjectInstructions.isInstructions(block)) // already above, maybe newer
                     .forEach(blocks::add);
         }
         return new Msg.User(blocks);

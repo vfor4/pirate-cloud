@@ -26,6 +26,9 @@ public sealed interface AgentEvent {
 
     record ModelCallFinished(Usage usage) implements AgentEvent {}
 
+    /** A model call of a subagent. Its text is not shown, but it costs money. */
+    record SubagentCallFinished(Usage usage) implements AgentEvent {}
+
     record TodosChanged(List<TodoList.Item> items) implements AgentEvent {}
 
     /** The conversation was replaced by a summary. The number of tokens after it is an estimate. */

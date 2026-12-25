@@ -21,6 +21,7 @@ public record Config(
         int idleTimeoutSeconds,
         int totalTimeoutMinutes,
         LoopLimits limits,
+        LoopLimits subagentLimits,
         int maxToolResultChars,
         Compactor.Settings context,
         Features features,
@@ -35,7 +36,7 @@ public record Config(
      */
     public record Features(boolean taskList, boolean toolDescriptions, boolean helpfulErrors) {}
 
-    /** @param main does the work. @param small is for subagents (Phase 6). */
+    /** @param main does the work. @param small is for subagents. */
     public record Models(String main, String small) {}
 
     /** Loads the defaults. If {@code override} is given, the values in that file replace them one by one. */

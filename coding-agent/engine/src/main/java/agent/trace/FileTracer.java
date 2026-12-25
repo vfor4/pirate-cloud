@@ -46,10 +46,20 @@ public final class FileTracer implements Tracer {
     }
 
     @Override
-    public synchronized void record(TraceEntry entry) {
+    public void record(TraceEntry entry) {
+        record(entry, null);
+    }
+
+    /** Writes into the same file, but marks each entry with the name of a subagent. */
+    public Tracer forAgent(String name) {
+        return entry -> record(entry, name);
+    }
+
+    private synchronized void record(TraceEntry entry, String agent) {
         if (failed) return;
         try {
             ObjectNode line = JSON.createObjectNode().put("time", Instant.now().toString());
+            if (agent != null) line.put("agent", agent);
             line.setAll((ObjectNode) JSON.valueToTree(entry));
             Files.writeString(file, JSON.writeValueAsString(line) + "\n",
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);

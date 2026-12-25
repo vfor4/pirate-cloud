@@ -5,6 +5,7 @@
   "idleTimeoutSeconds": 180,
   "totalTimeoutMinutes": 20,
   "limits": {"maxSteps": 50, "maxCostUsd": 2.00, "maxSameCall": 3},
+  "subagentLimits": {"maxSteps": 25, "maxCostUsd": 0.25, "maxSameCall": 3},
   "maxToolResultChars": 30000,
   "context": {"budgetTokens": 200000, "compactAt": 0.8},
   "features": {"taskList": true, "toolDescriptions": true, "helpfulErrors": true},

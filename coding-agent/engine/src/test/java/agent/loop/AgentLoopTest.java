@@ -4,6 +4,7 @@ import static agent.testing.FakeLlmClient.call;
 import static org.junit.jupiter.api.Assertions.*;
 
 import agent.llm.StopReason;
+import agent.hooks.Hooks;
 import agent.message.Block;
 import agent.message.History;
 import agent.message.Msg;
@@ -47,8 +48,9 @@ class AgentLoopTest {
                 llm,
                 context,
                 Contexts.never(context),
-                new ToolExecutor(registry, Permissions.allowAll(), events::add, new Redactor(List.of()), Tracer.NONE, 10_000, true),
+                new ToolExecutor(registry, Permissions.allowAll(), Hooks.NONE, events::add, new Redactor(List.of()), Tracer.NONE, 10_000, true),
                 limits,
+                Hooks.NONE,
                 events::add);
     }
 

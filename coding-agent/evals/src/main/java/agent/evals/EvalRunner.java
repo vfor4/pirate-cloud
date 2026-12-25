@@ -121,7 +121,7 @@ public final class EvalRunner {
                             && !finished.tool().equals("Bash")) { // a failing test is not a mistake in the call
                         failedCalls.incrementAndGet();
                     }
-                    if (event instanceof AgentEvent.ModelCallFinished(var usage)) {
+                    if (event instanceof AgentEvent.ModelCallFinished(var usage)) { // cache hits of the main agent only
                         input.add(usage.input() + usage.cacheRead() + usage.cacheWrite());
                         cached.add(usage.cacheRead());
                     }

@@ -9,8 +9,12 @@ repositories {
 dependencies {
     // Used for HTTP, types and streaming only. The agent loop is our own.
     implementation("com.anthropic:anthropic-java:3.27.0")
-    // Same version the Anthropic SDK brings, so there is only one Jackson on the classpath.
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.19.4")
+    // The official MCP SDK, with the part for Jackson 2, because the Anthropic SDK needs that one.
+    implementation("io.modelcontextprotocol.sdk:mcp-core:2.2.1")
+    implementation("io.modelcontextprotocol.sdk:mcp-json-jackson2:2.2.1")
+    runtimeOnly("org.slf4j:slf4j-nop:2.0.16") // the MCP SDK logs through slf4j, we do not need that
+    // Same version the MCP SDK brings, so there is only one Jackson on the classpath.
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.21.9")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.14.5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

@@ -3,6 +3,7 @@ package agent.loop;
 import static agent.testing.FakeLlmClient.call;
 import static org.junit.jupiter.api.Assertions.*;
 
+import agent.hooks.Hooks;
 import agent.message.Block;
 import agent.permission.Approver;
 import agent.permission.Decision;
@@ -40,7 +41,7 @@ class ToolExecutorTest {
     }
 
     private ToolExecutor executor(PermissionGate permissions, Tool... tools) {
-        return new ToolExecutor(new ToolRegistry(List.of(tools)), permissions, events::add,
+        return new ToolExecutor(new ToolRegistry(List.of(tools)), permissions, Hooks.NONE, events::add,
                 new Redactor(List.of("my-secret-key")), trace::add, 1_000, true);
     }
 

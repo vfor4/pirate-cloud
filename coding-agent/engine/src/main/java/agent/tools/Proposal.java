@@ -8,7 +8,8 @@ package agent.tools;
  */
 public record Proposal(String subject, String title, Preview preview) {
 
-    static Proposal reading(String path, String title) {
+    /** For a tool that only reads. */
+    public static Proposal reading(String path, String title) {
         return new Proposal(path, title, new Preview.Other(title));
     }
 }

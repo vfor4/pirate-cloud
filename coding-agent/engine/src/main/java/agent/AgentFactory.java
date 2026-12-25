@@ -1,11 +1,13 @@
 package agent;
 
 import agent.config.Config;
+import agent.config.UserSettings;
 import agent.context.Compactor;
 import agent.context.ContextBuilder;
 import agent.context.ProjectInstructions;
 import agent.context.Reminders;
 import agent.context.SystemPrompt;
+import agent.hooks.Hooks;
 import agent.llm.AnthropicLlmClient;
 import agent.llm.LlmClient;
 import agent.llm.PriceTable;
@@ -13,6 +15,7 @@ import agent.llm.RetryPolicy;
 import agent.llm.Usage;
 import agent.loop.AgentLoop;
 import agent.loop.ToolExecutor;
+import agent.mcp.McpConnections;
 import agent.permission.Approver;
 import agent.permission.Mode;
 import agent.permission.PermissionGate;
@@ -26,6 +29,9 @@ import agent.session.SessionEvent;
 import agent.session.SessionStore;
 import agent.session.Transcript;
 import agent.session.UserMessageBuilder;
+import agent.skills.SkillTool;
+import agent.skills.Skills;
+import agent.subagent.AgentTool;
 import agent.tools.BashTool;
 import agent.tools.EditTool;
 import agent.tools.FileChanges;
@@ -59,6 +65,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Builds the agent and connects its parts. The terminal, VS Code and the tests all get the same one. */
@@ -116,6 +123,7 @@ public final class AgentFactory {
         var opened = new AtomicReference<AgentSession>();
         EventSink events = event -> {
             if (event instanceof AgentEvent.ModelCallFinished(Usage usage)) opened.get().count(usage);
+            if (event instanceof AgentEvent.SubagentCallFinished(Usage usage)) opened.get().count(usage);
             setup.events().emit(event);
         };
         var tracer = new FileTracer(home.resolve("traces").resolve(id + ".jsonl"), setup.steps());
@@ -125,6 +133,12 @@ public final class AgentFactory {
         var permissions = new PermissionGate(new RulePermissionEngine(), rules, setup.approver(), setup.mode());
         var redactor = new Redactor(Arrays.asList(
                 System.getenv("ANTHROPIC_API_KEY"), System.getenv("ANTHROPIC_AUTH_TOKEN")));
+
+        UserSettings user = UserSettings.load(home);
+        Optional<Shell> shell = Shell.findBash().map(Shell::new);
+        var hooks = new Hooks(user.hooks(), shell.orElse(null), workspace.root(), redactor);
+        var skills = Skills.load(workspace, home, redactor);
+        var instructions = new ProjectInstructions(workspace, redactor, skills);
 
         ProjectFiles files = ProjectFiles.detect(workspace);
         var readLog = new ReadLog();
@@ -138,29 +152,66 @@ public final class AgentFactory {
                 new ReadTool(workspace, readLog), new GlobTool(workspace, files), new GrepTool(workspace, files),
                 new EditTool(changes), new WriteTool(changes)));
         if (config.features().taskList()) tools.add(new TodoWriteTool(todos));
-        Shell.findBash().ifPresentOrElse(
-                bash -> tools.add(new BashTool(workspace, new Shell(bash))),
+        shell.ifPresentOrElse(
+                bash -> tools.add(new BashTool(workspace, bash)),
                 () -> System.err.println("No bash found, so the agent cannot run commands. On Windows, install Git, "
                         + "or set AGENT_BASH."));
+        if (!skills.isEmpty()) tools.add(new SkillTool(skills));
+        var helper = new Helper(config, workspace, files, llms.connect(config.models().small(), tracer.forAgent("helper")),
+                permissions, hooks, redactor, instructions, events, tracer.forAgent("helper"));
+        tools.add(new AgentTool(helper::newLoop, instructions));
+        var mcp = McpConnections.open(user.mcpServers());
+        tools.addAll(mcp.tools());
         var registry = new ToolRegistry(tools, config.features().toolDescriptions());
         var executor = new ToolExecutor(
-                registry, permissions, events, redactor, tracer, config.maxToolResultChars(),
+                registry, permissions, hooks, events, redactor, tracer, config.maxToolResultChars(),
                 config.features().helpfulErrors());
 
-        String system = SystemPrompt.build(workspace, config.features().taskList());
+        String system = SystemPrompt.build(workspace, config.features().taskList(), !skills.isEmpty());
         var reminders = new Reminders(workspace, permissions::mode, readLog, todos, Clock.systemDefaultZone());
         var context = new ContextBuilder(system, registry.specs(), reminders);
-        var instructions = new ProjectInstructions(workspace, redactor);
         var compactor = new Compactor(llm, context, instructions, todos, config.context(), events, tracer);
-        var loop = new AgentLoop(llm, context, compactor, executor, config.limits(), events);
+        var loop = new AgentLoop(llm, context, compactor, executor, config.limits(), hooks, events);
         var session = new AgentSession(id, new AgentSession.Parts(loop, compactor, context, config.context(),
                 permissions, checkpoints, readLog, todos, new UserMessageBuilder(workspace, redactor, instructions),
-                transcript));
+                transcript, mcp));
         String fingerprint = TextFiles.hash((config.models().main() + system + registry.specs())
                 .getBytes(StandardCharsets.UTF_8));
         session.open(workspace.root().toString(), fingerprint);
         opened.set(session);
         return session;
+    }
+
+    /**
+     * Everything a subagent is made of. It has its own conversation, its own memory of what it read, and only tools
+     * that read. The tool that starts a subagent is not among them, so it cannot start another one.
+     */
+    private record Helper(
+            Config config, Workspace workspace, ProjectFiles files, LlmClient llm, PermissionGate permissions,
+            Hooks hooks, Redactor redactor, ProjectInstructions instructions, EventSink events, Tracer tracer) {
+
+        AgentLoop newLoop() {
+            var registry = new ToolRegistry(List.of(
+                    new ReadTool(workspace, new ReadLog()), new GlobTool(workspace, files),
+                    new GrepTool(workspace, files)), config.features().toolDescriptions());
+            EventSink quiet = event -> {
+                switch (event) {
+                    case AgentEvent.ModelCallFinished(Usage usage) ->
+                        events.emit(new AgentEvent.SubagentCallFinished(usage));
+                    case AgentEvent.ToolStarted started -> events.emit(new AgentEvent.ToolStarted(
+                            started.callId(), started.tool(), "(helper) " + started.title(), started.input()));
+                    case AgentEvent.ToolFinished finished -> events.emit(finished);
+                    default -> {} // its text is meant for the main agent
+                }
+            };
+            var executor = new ToolExecutor(registry, permissions, hooks, quiet, redactor, tracer,
+                    config.maxToolResultChars(), config.features().helpfulErrors());
+            var context = new ContextBuilder(SystemPrompt.forSubagent(workspace), registry.specs(), null);
+            var compactor = new Compactor(llm, context, instructions, new TodoList(items -> {}), config.context(),
+                    quiet, tracer);
+            // Stop hooks are for the end of the whole job, not for the end of a search.
+            return new AgentLoop(llm, context, compactor, executor, config.subagentLimits(), Hooks.NONE, quiet);
+        }
     }
 
     private static LlmClient connect(Config config, String model, Tracer tracer) {

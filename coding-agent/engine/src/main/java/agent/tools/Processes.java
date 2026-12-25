@@ -16,7 +16,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /** Runs helper programs such as git and ripgrep. */
-final class Processes {
+public final class Processes {
 
     private static final boolean WINDOWS = File.separatorChar == '\\';
 
@@ -29,7 +29,7 @@ final class Processes {
      * Finds a program in PATH and returns its full path. We never start a program by its bare name: Windows would
      * also look into the current folder, so a project could ship its own "git.exe" and get it executed.
      */
-    static Optional<Path> find(String name) {
+    public static Optional<Path> find(String name) {
         String path = System.getenv("PATH");
         if (path == null) return Optional.empty();
         for (String folder : path.split(File.pathSeparator)) {
@@ -46,7 +46,7 @@ final class Processes {
     }
 
     /** Programs started by the agent have no business knowing the key. */
-    static void removeApiKey(ProcessBuilder builder) {
+    public static void removeApiKey(ProcessBuilder builder) {
         builder.environment().keySet().removeIf(name -> name.toUpperCase(Locale.ROOT).startsWith("ANTHROPIC_"));
     }
 

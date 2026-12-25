@@ -68,7 +68,7 @@ class EvalRunnerTest {
         var started = new AtomicInteger();
         // Each run may cost up to 0.50 but really costs 0.01. After two runs only 0.495 is left, so no third one.
         var results = new EvalRunner(temp, (model, tracer) -> {
-            started.incrementAndGet();
+            if (model.equals("claude-sonnet-5-6")) started.incrementAndGet(); // the subagents have a client of their own
             try {
                 return new OracleLlm(null, null);
             } catch (IOException e) {

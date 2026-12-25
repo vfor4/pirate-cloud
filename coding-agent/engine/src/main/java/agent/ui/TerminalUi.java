@@ -49,6 +49,7 @@ public final class TerminalUi implements EventSink {
                         usage.cacheRead(), usage.cacheWrite(), usage.output(), usage.costUsd()));
                 unfinishedTextIsVisible = false;
             }
+            case AgentEvent.SubagentCallFinished(Usage usage) -> note("  [helper, $%.4f]".formatted(usage.costUsd()));
             case AgentEvent.TodosChanged(var items) -> items.forEach(item -> note("  " + switch (item.status()) {
                 case PENDING -> "[ ] ";
                 case IN_PROGRESS -> "[>] ";

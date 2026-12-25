@@ -1,5 +1,6 @@
 package agent.loop;
 
+import agent.hooks.Hooks;
 import agent.message.Block;
 import agent.permission.AccessRefusedException;
 import agent.permission.PermissionGate;
@@ -18,12 +19,14 @@ import agent.ui.EventSink;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.DoubleAdder;
 
 /**
  * Runs the tool calls of one model answer.
@@ -47,15 +50,18 @@ public final class ToolExecutor {
 
     private final ToolRegistry registry;
     private final PermissionGate permissions;
+    private final Hooks hooks;
     private final EventSink events;
     private final Redactor redactor;
     private final Tracer tracer;
     private final int maxResultChars;
     private final boolean helpfulErrors;
+    private final DoubleAdder cost = new DoubleAdder();
 
     public ToolExecutor(
             ToolRegistry registry,
             PermissionGate permissions,
+            Hooks hooks,
             EventSink events,
             Redactor redactor,
             Tracer tracer,
@@ -63,6 +69,7 @@ public final class ToolExecutor {
             boolean helpfulErrors) {
         this.registry = registry;
         this.permissions = permissions;
+        this.hooks = hooks;
         this.events = events;
         this.redactor = redactor;
         this.tracer = tracer;
@@ -91,6 +98,11 @@ public final class ToolExecutor {
     /** Answers every call with the same error, without running anything. */
     public List<Block.ToolResult> skipAll(List<Block.ToolUse> calls, String reason) {
         return calls.stream().map(call -> toResult(call, Run.failed(ToolStatus.ERROR, reason))).toList();
+    }
+
+    /** What tools have spent on models of their own since the last time you asked. */
+    public double takeCost() {
+        return cost.sumThenReset();
     }
 
     private boolean isRead(Block.ToolUse call) {
@@ -134,6 +146,12 @@ public final class ToolExecutor {
         PermissionGate.Verdict verdict;
         try {
             proposal = tool.propose(call.input());
+            // Before the question to the user: nobody should approve a call that is then blocked anyway.
+            Optional<String> objection = hooks.beforeTool(call.name(), call.input());
+            if (objection.isPresent()) {
+                return new Run(ToolStatus.DENIED, "Blocked by a hook of the user: " + objection.get(), "denied",
+                        "beforeTool hook", 0);
+            }
             verdict = permissions.check(call.id(), call.name(), tool.access(), proposal);
         } catch (AccessRefusedException e) {
             return new Run(ToolStatus.DENIED, e.getMessage(), "denied", "workspace and secret files", 0);
@@ -155,8 +173,18 @@ public final class ToolExecutor {
         } catch (Exception e) {
             outcome = ToolOutcome.error(describe(e));
         }
-        return new Run(outcome.isError() ? ToolStatus.ERROR : ToolStatus.OK, outcome.text(), verdict.decision(),
-                verdict.why(), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        cost.add(outcome.costUsd());
+        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        String text = outcome.text();
+        try {
+            // In front of the output, so that it survives if a long output is cut at the end.
+            text = hooks.afterTool(call.name(), call.input(), redactor.redact(text), outcome.isError())
+                    .map(note -> "[A hook of the user reports: " + note + "]\n").orElse("") + text;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // cancelled, but the tool did run, so its result stays
+        }
+        return new Run(outcome.isError() ? ToolStatus.ERROR : ToolStatus.OK, text, verdict.decision(), verdict.why(),
+                millis);
     }
 
     /** The model reads this and can correct itself. A plain message helps it more than a stack trace. */

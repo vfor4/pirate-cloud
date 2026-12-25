@@ -23,6 +23,8 @@ public final class TestAgent {
     public static final Approver ALLOW_ALL = request -> new Approver.AllowOnce();
 
     public final FakeLlmClient llm = new FakeLlmClient();
+    /** The model of the subagents. */
+    public final FakeLlmClient helper = new FakeLlmClient();
     public final List<AgentEvent> events = new CopyOnWriteArrayList<>();
     public final AgentSession session;
     public final Path project;
@@ -41,8 +43,10 @@ public final class TestAgent {
         home = temp.resolve("home");
         Path file = null;
         if (config != null) file = Files.writeString(temp.resolve("config.json"), config);
-        session = AgentFactory.open(new AgentFactory.Setup(Config.load(file), project, home, Mode.DEFAULT, List.of(),
-                approver, events::add, (number, entry) -> {}, resume), (model, tracer) -> llm);
+        Config settings = Config.load(file);
+        session = AgentFactory.open(new AgentFactory.Setup(settings, project, home, Mode.DEFAULT, List.of(),
+                approver, events::add, (number, entry) -> {}, resume), 
+                (model, tracer) -> model.equals(settings.models().small()) ? helper : llm);
     }
 
     public void write(String path, String text) throws IOException {

@@ -83,7 +83,7 @@ Redaction matches the API key itself and common key formats. It cannot catch eve
 | Small model | `claude-haiku-5-5`, 1M context, 128K max output | Models page |
 | Effort | Defaults to `medium` on both. We set it explicitly | Models page |
 | Java SDK | `com.anthropic:anthropic-java:3.27.0` | Maven Central, Java SDK page |
-| Java MCP SDK (Phase 6) | `io.modelcontextprotocol.sdk:mcp:2.2.1` | Maven Central |
+| Java MCP SDK (Phase 6) | `io.modelcontextprotocol.sdk:mcp-core:2.2.1` | Maven Central |
 | Gradle / JUnit 5 | 9.9.4 / 5.14.5 | Gradle and Maven Central |
 
 Prices in USD per million tokens:
@@ -136,7 +136,10 @@ coding-agent/
       trace/       Tracer  Redactor
       ui/          AgentEvent  TerminalUi  TerminalChat
       protocol/    ProtocolServer
-      hooks/ skills/ subagent/ mcp/     Phase 6
+      hooks/       Hooks
+      skills/      Skills  SkillTool
+      subagent/    AgentTool
+      mcp/         McpConnections  McpTool
     src/test/java/                 uses FakeLlmClient, never the network
     src/liveTest/java/             real API, runs only when asked
   extension/                       TypeScript, strict, no UI framework, no bundler
@@ -150,7 +153,7 @@ coding-agent/
 
 `./gradlew build` builds and tests everything. For the extension it calls `npm ci` and `tsc`.
 
-Dependencies: the Anthropic SDK, Jackson (the SDK already brings it) and JUnit. Phase 6 adds the MCP SDK.
+Dependencies: the Anthropic SDK, Jackson (the SDK already brings it) and JUnit. Phase 6 added the MCP SDK (`mcp-core` and `mcp-json-jackson2`, because the Anthropic SDK needs Jackson 2).
 
 ## 4. Main interfaces
 

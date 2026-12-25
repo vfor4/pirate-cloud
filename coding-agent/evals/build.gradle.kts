@@ -8,7 +8,7 @@ repositories {
 
 dependencies {
     implementation(project(":engine"))
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.19.4")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.21.9")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.14.5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

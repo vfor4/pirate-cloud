@@ -7,6 +7,7 @@ import agent.llm.Usage;
 import agent.loop.AgentLoop;
 import agent.loop.CancelToken;
 import agent.loop.TurnResult;
+import agent.mcp.McpConnections;
 import agent.message.Block;
 import agent.message.History;
 import agent.message.MessageJson;
@@ -34,7 +35,7 @@ public final class AgentSession implements AutoCloseable {
     public record Parts(
             AgentLoop loop, Compactor compactor, ContextBuilder context, Compactor.Settings contextSettings,
             PermissionGate permissions, Checkpoints checkpoints, ReadLog readLog, TodoList todos,
-            UserMessageBuilder messageBuilder, Transcript transcript) {}
+            UserMessageBuilder messageBuilder, Transcript transcript, McpConnections mcp) {}
 
     /** One request, how everything was before it, and what the model said during it. */
     private record Turn(
@@ -267,6 +268,7 @@ public final class AgentSession implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
+        parts.mcp().close();
         transcript.close();
     }
 }
