@@ -41,7 +41,7 @@ class ToolExecutorTest {
 
     private ToolExecutor executor(PermissionGate permissions, Tool... tools) {
         return new ToolExecutor(new ToolRegistry(List.of(tools)), permissions, events::add,
-                new Redactor(List.of("my-secret-key")), trace::add, 1_000);
+                new Redactor(List.of("my-secret-key")), trace::add, 1_000, true);
     }
 
     private static Block.ToolUse use(String id, String tool, String value) {

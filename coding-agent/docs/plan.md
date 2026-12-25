@@ -143,7 +143,9 @@ coding-agent/
     src/      extension.ts  agentController.ts  engineProcess.ts  chatView.ts  inspectorPanel.ts  diffPreview.ts
     webview/  chat.ts  inspector.ts      what runs inside the panels
     media/    chat.html  inspector.html  style.css
-  evals/                           Phase 5: tasks, hidden tests, runner
+  evals/                           Java: runner, statistics, report
+    tasks/<name>/  task.txt  project/  hidden/  solution/
+    variants/      one settings file per variant
 ```
 
 `./gradlew build` builds and tests everything. For the extension it calls `npm ci` and `tsc`.

@@ -7,6 +7,7 @@
   "limits": {"maxSteps": 50, "maxCostUsd": 2.00, "maxSameCall": 3},
   "maxToolResultChars": 30000,
   "context": {"budgetTokens": 200000, "compactAt": 0.8},
+  "features": {"taskList": true, "toolDescriptions": true, "helpfulErrors": true},
   "prices": {
     "claude-sonnet-5-6": [
       {"maxPromptTokens": 1000000, "input": 2.00, "cacheWrite": 2.50, "cacheRead": 0.10, "output": 10.00}

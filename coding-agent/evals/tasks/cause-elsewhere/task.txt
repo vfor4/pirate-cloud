@@ -1,0 +1,1 @@
+Order totals with a discount are sometimes wrong by a few cents. Fix the cause, not only the case in the test.

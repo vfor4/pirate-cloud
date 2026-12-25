@@ -9,8 +9,15 @@ import java.util.Optional;
 public final class ToolRegistry {
 
     private final Map<String, Tool> tools = new LinkedHashMap<>();
+    private final boolean explained;
 
     public ToolRegistry(List<Tool> tools) {
+        this(tools, true);
+    }
+
+    /** @param explained false to give the model only vague descriptions, for an experiment */
+    public ToolRegistry(List<Tool> tools, boolean explained) {
+        this.explained = explained;
         for (Tool tool : tools) {
             if (this.tools.put(tool.spec().name(), tool) != null) {
                 throw new IllegalArgumentException("Two tools are named " + tool.spec().name());
@@ -27,6 +34,7 @@ public final class ToolRegistry {
     }
 
     public List<ToolSpec> specs() {
-        return tools.values().stream().map(Tool::spec).toList();
+        return tools.values().stream().map(Tool::spec)
+                .map(spec -> explained ? spec : spec.withoutExplanation()).toList();
     }
 }

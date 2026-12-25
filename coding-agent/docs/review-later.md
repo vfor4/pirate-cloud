@@ -5,6 +5,7 @@ You asked me to finish all phases without waiting for you. These are the points 
 ## What nobody has tested yet
 
 - **The real Claude API.** There is no API key on this computer. Everything ran against fake servers that follow the documentation. Please run `gradlew :engine:liveTest` first (a few cents).
+- **The eval comparison.** It needs your approval and your key. My estimate is $10.50, probably between $5 and $21. Start with `gradlew :evals:run --args="--runs 1 --variants baseline --approve 2"`.
 - **Linux and macOS.** The code supports them, but it only ran on Windows 11.
 
 ## Phase 3: VS Code
@@ -29,3 +30,13 @@ You asked me to finish all phases without waiting for you. These are the points 
 | After a summary | The agent must read a file again before it can change it | Trust the summary |
 | Transcript | Every change is one event, and resume plays all events again | Save the whole state after each turn: simpler to load, but large files and no history |
 | Clearing old tool results on the server | Not built. It is a beta feature and I cannot try it without a key | Add it as a setting later |
+
+## Phase 5: Evals
+
+| Question | My choice | The other option |
+|---|---|---|
+| How do you approve the cost? | On the command line: `--approve <usd>`. Without it, only the estimate is shown | A question while it runs |
+| Language of the tasks | Java without libraries. Fast, and you can read all of them | Several languages: closer to real work, slower, needs more tools |
+| The agent's rights during an eval | Edits allowed, only `bash test.sh` allowed, everything else denied | Allow all commands, which is only reasonable in a container (Phase 7) |
+| Size of the tasks | Small, so that a run costs cents. They may be too easy to show the value of a task list | A few long tasks. I would add them after the first real results |
+| Reference solutions in the repository | Yes, in `solution/`, so a free test can prove that each task works. The agent gets a copy without them | Keep them somewhere else |

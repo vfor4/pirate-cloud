@@ -47,7 +47,7 @@ class AgentLoopTest {
                 llm,
                 context,
                 Contexts.never(context),
-                new ToolExecutor(registry, Permissions.allowAll(), events::add, new Redactor(List.of()), Tracer.NONE, 10_000),
+                new ToolExecutor(registry, Permissions.allowAll(), events::add, new Redactor(List.of()), Tracer.NONE, 10_000, true),
                 limits,
                 events::add);
     }

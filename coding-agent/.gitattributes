@@ -2,3 +2,6 @@ gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
 *.sh text eol=lf
+
+# This task is about Windows line ends, so Git must not touch them.
+evals/tasks/windows-file/** -text

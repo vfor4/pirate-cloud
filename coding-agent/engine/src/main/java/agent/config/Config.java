@@ -23,17 +23,32 @@ public record Config(
         LoopLimits limits,
         int maxToolResultChars,
         Compactor.Settings context,
+        Features features,
         Map<String, List<PriceTable.Price>> prices) {
+
+    /**
+     * Parts of the harness that can be switched off to measure what they are worth. See evals/.
+     *
+     * @param taskList the tool TodoWrite
+     * @param toolDescriptions explain when and how to use a tool, instead of one vague sentence
+     * @param helpfulErrors say what was wrong with a call and how to fix it, instead of only that it failed
+     */
+    public record Features(boolean taskList, boolean toolDescriptions, boolean helpfulErrors) {}
 
     /** @param main does the work. @param small is for subagents (Phase 6). */
     public record Models(String main, String small) {}
 
     /** Loads the defaults. If {@code override} is given, the values in that file replace them one by one. */
     public static Config load(Path override) throws IOException {
+        return loadLayers(override == null ? List.of() : List.of(override));
+    }
+
+    /** Several files with settings. Later ones win. */
+    public static Config loadLayers(List<Path> overrides) throws IOException {
         ObjectMapper json = new ObjectMapper();
         try (InputStream defaults = Config.class.getResourceAsStream("/default-config.json")) {
             JsonNode tree = json.readTree(defaults);
-            if (override != null) merge((ObjectNode) tree, json.readTree(Files.readString(override)));
+            for (Path override : overrides) merge((ObjectNode) tree, json.readTree(Files.readString(override)));
             return json.treeToValue(tree, Config.class); // fails on a misspelled setting
         }
     }

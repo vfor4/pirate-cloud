@@ -2,7 +2,7 @@
 
 A small coding agent, built to learn how an agent harness works. The engine is plain Java 21 with a hand-written agent loop. It runs in VS Code or in the terminal.
 
-**Status: Phase 4.** The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step. Long conversations are summarized, and old sessions can be resumed.
+**Status: Phase 5.** The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step. Long conversations are summarized, and old sessions can be resumed.
 
 ## Build and test
 
@@ -104,6 +104,10 @@ These two tests call the real API. They should cost a few cents, but that has no
 gradlew :engine:liveTest
 ```
 
+## Evals
+
+Ten small tasks, judged by tests the agent cannot see, to measure which parts of the harness help. `gradlew :evals:run` shows what a run would cost and starts nothing. See [Phase 5](docs/phase-5.md).
+
 ## More
 
 - [Plan](docs/plan.md) and [protocol](docs/protocol.md)
@@ -111,4 +115,5 @@ gradlew :engine:liveTest
 - [Phase 2: acting safely](docs/phase-2.md)
 - [Phase 3: VS Code](docs/phase-3.md)
 - [Phase 4: context engineering](docs/phase-4.md)
+- [Phase 5: evals](docs/phase-5.md)
 - [Decisions for you to review](docs/review-later.md)

@@ -1,0 +1,1 @@
+Some cities have very long names. Allow up to 60 characters for a city. Nothing else may change.

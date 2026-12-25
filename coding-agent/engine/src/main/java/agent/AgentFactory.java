@@ -136,16 +136,18 @@ public final class AgentFactory {
         });
         List<Tool> tools = new ArrayList<>(List.of(
                 new ReadTool(workspace, readLog), new GlobTool(workspace, files), new GrepTool(workspace, files),
-                new EditTool(changes), new WriteTool(changes), new TodoWriteTool(todos)));
+                new EditTool(changes), new WriteTool(changes)));
+        if (config.features().taskList()) tools.add(new TodoWriteTool(todos));
         Shell.findBash().ifPresentOrElse(
                 bash -> tools.add(new BashTool(workspace, new Shell(bash))),
                 () -> System.err.println("No bash found, so the agent cannot run commands. On Windows, install Git, "
                         + "or set AGENT_BASH."));
-        var registry = new ToolRegistry(tools);
+        var registry = new ToolRegistry(tools, config.features().toolDescriptions());
         var executor = new ToolExecutor(
-                registry, permissions, events, redactor, tracer, config.maxToolResultChars());
+                registry, permissions, events, redactor, tracer, config.maxToolResultChars(),
+                config.features().helpfulErrors());
 
-        String system = SystemPrompt.build(workspace);
+        String system = SystemPrompt.build(workspace, config.features().taskList());
         var reminders = new Reminders(workspace, permissions::mode, readLog, todos, Clock.systemDefaultZone());
         var context = new ContextBuilder(system, registry.specs(), reminders);
         var instructions = new ProjectInstructions(workspace, redactor);

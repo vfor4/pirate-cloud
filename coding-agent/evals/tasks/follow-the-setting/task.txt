@@ -1,0 +1,1 @@
+Our client hammers the server: it waits only 2 milliseconds between two attempts, although settings.properties says 2s. Find out why and fix it for all settings that are a time. The units ms, s and m must work. A number without a unit means milliseconds.

@@ -51,6 +51,7 @@ public final class ToolExecutor {
     private final Redactor redactor;
     private final Tracer tracer;
     private final int maxResultChars;
+    private final boolean helpfulErrors;
 
     public ToolExecutor(
             ToolRegistry registry,
@@ -58,13 +59,15 @@ public final class ToolExecutor {
             EventSink events,
             Redactor redactor,
             Tracer tracer,
-            int maxResultChars) {
+            int maxResultChars,
+            boolean helpfulErrors) {
         this.registry = registry;
         this.permissions = permissions;
         this.events = events;
         this.redactor = redactor;
         this.tracer = tracer;
         this.maxResultChars = maxResultChars;
+        this.helpfulErrors = helpfulErrors;
     }
 
     /**
@@ -188,6 +191,9 @@ public final class ToolExecutor {
      */
     private Block.ToolResult toResult(Block.ToolUse call, Run run) {
         String text = redactor.redact(run.text());
+        // Only for an experiment. What a command printed is not our error text, so that always stays.
+        boolean fromCommand = registry.find(call.name()).map(tool -> tool.access() == Access.EXECUTE).orElse(false);
+        if (!helpfulErrors && run.status() == ToolStatus.ERROR && !fromCommand) text = "Error: the call failed.";
         if (text.isBlank()) text = "(no output)"; // the API rejects an empty error result
         if (text.length() > maxResultChars) {
             text = text.substring(0, maxResultChars) + "\n[Output was cut: this is the start, " + maxResultChars

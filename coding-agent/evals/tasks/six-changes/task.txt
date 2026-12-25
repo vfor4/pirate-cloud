@@ -1,0 +1,7 @@
+Please make these six changes:
+1. Text.shorten: a shortened text ends with "..." and is still not longer than max. You can assume that max is at least 3.
+2. Text.capitalize: an empty text gives an empty text instead of an exception.
+3. Text.countWords: several spaces in a row count as one, and a text without words has 0 words.
+4. Text.isBlank: also true for null and for texts that only contain whitespace.
+5. Table.line: no spaces at the end of the line.
+6. Table: add "static String header(List<String> cells, int width)". It returns the line in upper case, then a line break (\n), then as many "-" as that line has characters.
