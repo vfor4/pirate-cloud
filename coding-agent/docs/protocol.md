@@ -28,7 +28,7 @@ Version 1. The Java side is `ProtocolServer`, the other side is `engineProcess.t
 
 | Type | Fields | Meaning |
 |---|---|---|
-| `ready` | `protocolVersion`, `sessionId`, `model`, `mode` | Answer to `init` |
+| `ready` | `protocolVersion`, `sessionId`, `model`, `mode`, `resumed`, `lines` | Answer to `init`. `lines` is the old conversation: `fromUser` and `text` |
 | `text_delta` | `turnId`, `text` | A piece of the answer |
 | `thinking_delta` | `turnId`, `text` | A piece of the thinking summary |
 | `stream_reset` | `turnId`, `reason` | The attempt failed and will be retried. Discard text shown since the last completed model response |
@@ -37,7 +37,8 @@ Version 1. The Java side is `ProtocolServer`, the other side is `engineProcess.t
 | `approval_request` | `turnId`, `approvalId`, `callId`, `tool`, `title`, `rule`, `preview`, `alwaysRule?` | The turn waits for an answer. `rule` says why it asks. `alwaysRule` is what "allow always" would store. If it is missing, do not offer that button |
 | `todo_update` | `turnId`, `items` | The task list changed |
 | `usage_update` | `turnId`, `input`, `output`, `cacheRead`, `cacheWrite`, `turnCostUsd`, `sessionCostUsd`, `contextTokens?`, `contextBudget?` | After each model call |
-| `context_reduced` | `turnId`, `method`, `reason`, `tokensBefore`, `tokensAfter` | `method` is `clear` or `summarize` |
+| `context_reduced` | `turnId`, `reason`, `tokensBefore`, `tokensAfter` | The conversation was replaced by a summary |
+| `notice` | `turnId`, `text` | Something you should know, but the work goes on |
 | `trace_step` | `turnId`, `stepId`, `kind`, `title`, `durationMs`, `costUsd?`, `failed?` | One new line in the Inspector. `kind` is `model_call`, `tool_call` or `compaction` |
 | `trace_detail` | `requestId`, `stepId`, `record` | Answer to `get_trace` |
 | `command_result` | `requestId`, `ok`, `data?`, `message?` | Answer to `command` |
@@ -74,4 +75,6 @@ Version 1. The Java side is `ProtocolServer`, the other side is `engineProcess.t
 - **The path of ripgrep** comes in the environment variable `AGENT_RG`, like in the terminal, so there is one way to set it.
 - **The engine checks the file again after approval.** You may take a minute to decide, and the file can change in that time. If it did, the edit fails as stale.
 - **Trace records are fetched on demand.** One request can be hundreds of kilobytes, so `trace_step` sends only a headline.
-- **After a crash,** the extension starts a new engine with `resumeSessionId`. A tool call without a result in the transcript gets an "interrupted" result, so the history is valid again. Until Phase 4 adds resume, it starts a new session and says so.
+- **After a crash,** the extension starts a new engine with `resumeSessionId`. A tool call without a result in the transcript gets an "interrupted" result, so the history is valid again. If another process has the session open, `init` fails with a fatal `error`.
+- **`compact` runs like a turn**, because it calls the model. `cancel` with its `requestId` stops it.
+- **`resume` only returns the list of sessions.** To open one, the extension starts a new engine with `resumeSessionId`. So an engine has exactly one session, from start to end.

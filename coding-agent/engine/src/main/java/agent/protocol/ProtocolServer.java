@@ -2,12 +2,14 @@ package agent.protocol;
 
 import agent.AgentFactory;
 import agent.config.Config;
+import agent.llm.CancelledException;
 import agent.loop.CancelToken;
 import agent.permission.ApprovalRequest;
 import agent.permission.Approver;
 import agent.permission.Mode;
 import agent.session.AgentSession;
 import agent.session.EditorContext;
+import agent.session.SessionStore;
 import agent.tools.ToolStatus;
 import agent.trace.FileTracer;
 import agent.trace.TraceEntry;
@@ -55,7 +57,9 @@ public final class ProtocolServer implements EventSink, Approver {
     private final Map<String, CompletableFuture<Answer>> openQuestions = new ConcurrentHashMap<>();
 
     private AgentSession session;
+    private Commands commands;
     private Path traceFile;
+    private Config config;
     private volatile Running running;
     private double turnCost;
     private double sessionCost;
@@ -124,12 +128,19 @@ public final class ProtocolServer implements EventSink, Approver {
                     + ". Extension and engine do not belong together.");
         }
         Path home = AgentFactory.defaultHome();
-        Config config = Config.load(message.hasNonNull("config") ? Path.of(message.get("config").asText()) : null);
-        session = opener.open(new AgentFactory.Setup(config, Path.of(message.path("workspace").asText()), home,
-                Mode.parse(message.path("mode").asText("default")), List.of(), this, this, this::traced));
+        config = Config.load(message.hasNonNull("config") ? Path.of(message.get("config").asText()) : null);
+        Path workspace = Path.of(message.path("workspace").asText()).toRealPath();
+        String resume = message.hasNonNull("resumeSessionId") ? message.get("resumeSessionId").asText() : null;
+        session = opener.open(new AgentFactory.Setup(config, workspace, home,
+                Mode.parse(message.path("mode").asText("default")), List.of(), this, this, this::traced, resume));
+        commands = new Commands(session, new SessionStore(home), workspace);
         traceFile = home.resolve("traces").resolve(session.id() + ".jsonl");
+        sessionCost = session.costUsd();
         send(object("ready").put("protocolVersion", VERSION).put("sessionId", session.id())
-                .put("model", config.models().main()).put("mode", session.mode().toString()));
+                .put("model", config.models().main()).put("mode", session.mode().toString())
+                .put("resumed", resume != null)
+                .set("lines", JSON.valueToTree(session.lines())));
+        if (!session.todos().isEmpty()) emit(new AgentEvent.TodosChanged(session.todos()));
     }
 
     private void startTurn(JsonNode message) {
@@ -169,13 +180,34 @@ public final class ProtocolServer implements EventSink, Approver {
     private void command(JsonNode message) {
         String requestId = message.path("requestId").asText();
         ObjectNode result = object("command_result").put("requestId", requestId);
-        try {
-            if (running != null) throw new IllegalStateException("Stop the running turn first.");
-            JsonNode data = new Commands(session).run(message.path("name").asText(), message.path("args"));
-            send(result.put("ok", true).set("data", data));
-        } catch (IOException | RuntimeException e) {
-            send(result.put("ok", false).put("message", describe(e)));
+        if (running != null) {
+            send(result.put("ok", false).put("message", "Stop the running turn first."));
+            return;
         }
+        String name = message.path("name").asText();
+        var cancel = new CancelToken();
+        Runnable work = () -> {
+            ObjectNode answer;
+            try {
+                JsonNode data = commands.run(name, message.path("args"), cancel);
+                answer = result.put("ok", true).set("data", data);
+            } catch (CancelledException e) {
+                answer = result.put("ok", false).put("message", "Stopped. Nothing was changed.");
+            } catch (IOException | RuntimeException e) {
+                answer = result.put("ok", false).put("message", describe(e));
+            }
+            running = null;
+            send(answer);
+        };
+        if (!name.equals("compact")) {
+            work.run();
+            return;
+        }
+        // Calls the model, so like a turn it must not block this thread. "cancel" with the requestId stops it.
+        turnCost = 0;
+        Thread thread = Thread.ofPlatform().unstarted(work);
+        running = new Running(requestId, cancel, thread);
+        thread.start();
     }
 
     // ---- to the extension ----
@@ -201,8 +233,21 @@ public final class ProtocolServer implements EventSink, Approver {
                 send(forTurn("usage_update", turnId)
                         .put("input", usage.input()).put("output", usage.output())
                         .put("cacheRead", usage.cacheRead()).put("cacheWrite", usage.cacheWrite())
-                        .put("turnCostUsd", turnCost).put("sessionCostUsd", sessionCost));
+                        .put("turnCostUsd", turnCost).put("sessionCostUsd", sessionCost)
+                        .put("contextTokens", usage.contextTokens())
+                        .put("contextBudget", config.context().budgetTokens()));
             }
+            case AgentEvent.TodosChanged(var items) -> {
+                ObjectNode message = forTurn("todo_update", turnId);
+                var list = message.putArray("items");
+                items.forEach(item -> list.addObject().put("text", item.text())
+                        .put("status", item.status().name().toLowerCase(Locale.ROOT)));
+                send(message);
+            }
+            case AgentEvent.ContextReduced reduced -> send(forTurn("context_reduced", turnId)
+                    .put("reason", reduced.reason()).put("tokensBefore", reduced.tokensBefore())
+                    .put("tokensAfter", reduced.tokensAfter()));
+            case AgentEvent.Notice(String text) -> send(forTurn("notice", turnId).put("text", text));
             case AgentEvent.TurnFinished(var result) -> {
                 running = null; // first, so that the answer to this message can already start the next turn
                 send(forTurn("turn_finished", turnId)
@@ -245,6 +290,10 @@ public final class ProtocolServer implements EventSink, Approver {
             case TraceEntry.ToolCall call -> message.put("kind", "tool_call").put("durationMs", call.millis())
                     .put("title", call.tool() + (call.permission().isEmpty() ? "" : ", " + call.permission()))
                     .put("failed", call.status() != ToolStatus.OK);
+            case TraceEntry.Compaction compaction -> message.put("kind", "compaction")
+                    .put("durationMs", compaction.millis())
+                    .put("title", "%,d to about %,d tokens".formatted(
+                            compaction.tokensBefore(), compaction.tokensAfter()));
         }
         send(message);
     }

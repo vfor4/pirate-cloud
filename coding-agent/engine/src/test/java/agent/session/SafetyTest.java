@@ -9,8 +9,6 @@ import agent.message.Block;
 import agent.message.Msg;
 import agent.permission.Approver;
 import agent.permission.Mode;
-import agent.permission.RulePermissionEngine;
-import agent.testing.Permissions;
 import agent.testing.TestAgent;
 import agent.tools.Shell;
 import java.io.IOException;
@@ -28,7 +26,7 @@ class SafetyTest {
     @TempDir Path temp;
 
     private TestAgent agent(Approver approver) throws IOException {
-        return new TestAgent(temp, Permissions.gate(new RulePermissionEngine(), approver));
+        return new TestAgent(temp, approver);
     }
 
     private static final Approver MUST_NOT_ASK = request -> {

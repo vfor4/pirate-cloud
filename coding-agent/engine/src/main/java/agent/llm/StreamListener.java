@@ -9,4 +9,12 @@ public interface StreamListener {
 
     /** The attempt failed and starts again from the beginning. Text received so far is void. */
     void onRetry(String reason);
+
+    StreamListener NONE = new StreamListener() {
+        @Override
+        public void onText(String delta) {}
+
+        @Override
+        public void onRetry(String reason) {}
+    };
 }

@@ -74,6 +74,6 @@ class LiveTest {
     private AgentSession session(Path project, Approver approver) throws Exception {
         return AgentFactory.open(new AgentFactory.Setup(Config.load(null), project, temp.resolve("home"),
                 Mode.DEFAULT, List.of(), approver, new TerminalUi(System.out, System.out, true),
-                FileTracer.Listener.NONE));
+                FileTracer.Listener.NONE, null));
     }
 }

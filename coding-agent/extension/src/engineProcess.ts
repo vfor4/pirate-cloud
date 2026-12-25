@@ -38,13 +38,19 @@ export class EngineProcess {
     if (!this.ended) this.process.stdin.write(JSON.stringify(message) + '\n');
   }
 
-  /** Closing stdin tells the engine to stop its commands and to exit. Killing it at once could leave some behind. */
-  dispose(): void {
-    if (this.ended) return;
+  /**
+   * Closing stdin tells the engine to stop its commands and to exit. Killing it at once could leave some behind.
+   * Resolves when it is really gone, because only then can a new engine open the same session.
+   */
+  dispose(): Promise<void> {
+    if (this.ended) return Promise.resolve();
     this.ended = true;
     this.process.stdin.end();
     const timer = setTimeout(() => this.process.kill(), 12_000);
-    this.process.on('exit', () => clearTimeout(timer));
+    return new Promise(resolve => this.process.on('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    }));
   }
 
   private receive(line: string): void {

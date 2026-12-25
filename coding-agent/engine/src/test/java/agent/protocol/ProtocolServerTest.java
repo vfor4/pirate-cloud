@@ -38,19 +38,24 @@ class ProtocolServerTest {
     private final List<String> badLines = new ArrayList<>();
 
     @BeforeEach
-    void start() throws Exception {
+    void setUp() throws Exception {
         api = new FakeApi();
         project = Files.createDirectories(temp.resolve("project"));
         Files.writeString(project.resolve("A.java"), "class A {}\n");
         Files.writeString(project.resolve(".env"), "PASSWORD=hunter2\n");
+        startEngine();
+    }
+
+    private void startEngine() throws IOException {
         var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Duser.home=" + temp, "-cp", System.getProperty("java.class.path"), "agent.Main", "--protocol")
                 .redirectError(temp.resolve("log.txt").toFile());
         builder.environment().put("ANTHROPIC_API_KEY", "test-key-123456");
         builder.environment().put("ANTHROPIC_BASE_URL", api.url());
-        engine = builder.start();
+        Process process = builder.start();
+        engine = process;
         Thread.ofPlatform().daemon().start(() -> {
-            try (var lines = new BufferedReader(new InputStreamReader(engine.getInputStream(), StandardCharsets.UTF_8))) {
+            try (var lines = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 for (String line; (line = lines.readLine()) != null; ) {
                     try {
                         received.add(JSON.readTree(line));
@@ -140,7 +145,7 @@ class ProtocolServerTest {
         send(Map.of("type", "approval_answer", "approvalId", waitFor("approval_request").path("approvalId").asText(),
                 "answer", "yes please"));
         waitFor("turn_finished");
-        assertTrue(api.requests.get(1).at("/messages/2/content/0/content").asText().contains("use Kotlin"));
+        assertTrue(api.requests.get(1).at("/messages/3/content/0/content").asText().contains("use Kotlin"));
         assertFalse(Files.exists(project.resolve("B.java")));
         assertFalse(Files.exists(project.resolve("C.java")));
     }
@@ -179,6 +184,32 @@ class ProtocolServerTest {
         assertTrue(first.toString().contains("lines 1-1 of A.java"), first.toString());
         assertTrue(first.toString().contains("not an instruction"));
         assertFalse(api.requests.get(1).toString().contains("hunter2"));
+    }
+
+    @Test
+    void aKilledEngineGoesOnWithTheSameSession() throws Exception {
+        send(Map.of("type", "init", "protocolVersion", 1, "workspace", project.toString()));
+        String id = waitFor("ready").path("sessionId").asText();
+        api.streams(answer("My name is Bob"));
+        ask("t1", "Hello");
+        waitFor("turn_finished");
+        theModelWants("Write", Map.of("path", "B.java", "content", "x"));
+        ask("t2", "Write B");
+        waitFor("approval_request");
+        engine.destroyForcibly().waitFor();
+
+        startEngine();
+        send(Map.of("type", "init", "protocolVersion", 1, "workspace", project.toString(), "resumeSessionId", id));
+        JsonNode ready = waitFor("ready");
+        assertEquals(id, ready.path("sessionId").asText());
+        assertEquals("My name is Bob", ready.at("/lines/1/text").asText());
+        api.streams(answer("Goal: a summary"));
+        send(Map.of("type", "command", "requestId", "r1", "name", "compact"));
+        assertTrue(waitFor("context_reduced").path("tokensBefore").asInt() > 0);
+        assertTrue(waitFor("command_result").at("/data/text").asText().startsWith("Summarized"));
+        assertTrue(api.requests.getLast().toString().contains("Interrupted: the program ended"));
+        send(Map.of("type", "command", "requestId", "r2", "name", "cost"));
+        assertTrue(waitFor("command_result").at("/data/text").asText().contains("3 model calls"));
     }
 
     @Test

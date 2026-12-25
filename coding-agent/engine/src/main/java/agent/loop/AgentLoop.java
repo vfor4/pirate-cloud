@@ -1,5 +1,6 @@
 package agent.loop;
 
+import agent.context.Compactor;
 import agent.context.ContextBuilder;
 import agent.llm.CancelledException;
 import agent.llm.LlmClient;
@@ -29,6 +30,7 @@ public final class AgentLoop {
 
     private final LlmClient llm;
     private final ContextBuilder context;
+    private final Compactor compactor;
     private final ToolExecutor tools;
     private final LoopLimits limits;
     private final EventSink events;
@@ -50,9 +52,12 @@ public final class AgentLoop {
         }
     };
 
-    public AgentLoop(LlmClient llm, ContextBuilder context, ToolExecutor tools, LoopLimits limits, EventSink events) {
+    public AgentLoop(
+            LlmClient llm, ContextBuilder context, Compactor compactor, ToolExecutor tools, LoopLimits limits,
+            EventSink events) {
         this.llm = llm;
         this.context = context;
+        this.compactor = compactor;
         this.tools = tools;
         this.limits = limits;
         this.events = events;
@@ -63,6 +68,7 @@ public final class AgentLoop {
         history.append(request);
         var guard = new LoopGuard(limits);
         int cutOffs = 0;
+        boolean madeRoom = false;
 
         while (true) {
             if (cancel.isCancelled()) return finish(guard, TurnEnd.CANCELLED, "Stopped by the user.");
@@ -71,6 +77,7 @@ public final class AgentLoop {
 
             LlmResponse response;
             try {
+                if (compactor.isNeeded(history)) makeRoom(history, request, guard, "it reached the limit", cancel);
                 response = llm.stream(context.build(history), streamToEvents, cancel);
             } catch (CancelledException e) {
                 // Unfinished thinking and tool blocks cannot be reused, so the answer is dropped. The model still
@@ -122,6 +129,11 @@ public final class AgentLoop {
                     return finish(guard, TurnEnd.REFUSED, "The model declined this request" + category + ".");
                 }
                 case MODEL_CONTEXT_WINDOW_EXCEEDED -> {
+                    // The answer is incomplete. Drop it and ask again with a shorter conversation, but only once.
+                    if (!madeRoom && makeRoom(history, request, guard, "the context window is full", cancel)) {
+                        madeRoom = true;
+                        continue;
+                    }
                     return finish(guard, TurnEnd.CONTEXT_FULL, "The conversation no longer fits the context window.");
                 }
                 case SCHEMA_ENFORCEMENT_FAILED, UNKNOWN -> {
@@ -130,6 +142,13 @@ public final class AgentLoop {
                 }
             }
         }
+    }
+
+    private boolean makeRoom(
+            History history, Msg.User request, LoopGuard guard, String reason, CancelToken cancel) {
+        Compactor.Outcome outcome = compactor.compact(history, request, reason, cancel);
+        guard.recordCost(outcome.costUsd());
+        return outcome.done();
     }
 
     /** Adds the answer and, because every call needs a result, an error result for each call in it. */

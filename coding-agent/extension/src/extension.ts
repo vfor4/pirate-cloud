@@ -55,9 +55,9 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
     },
     toInspector: step => inspector.add(step),
     clearInspector: () => inspector.clear(),
-    pickRequest: async requests => {
-      const items = requests.map((text, index) => ({ label: `${index + 1}  ${text}`, index })).reverse();
-      const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Go back to before which request?' });
+    pick: async (lines, question) => {
+      const items = lines.map((text, index) => ({ label: `${index + 1}  ${text}`, index }));
+      const picked = await vscode.window.showQuickPick(items, { placeHolder: question });
       return picked?.index;
     },
   });

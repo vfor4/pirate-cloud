@@ -1,6 +1,8 @@
 package agent.session;
 
+import agent.context.ProjectInstructions;
 import agent.message.Block;
+import agent.message.Msg;
 import agent.permission.AccessRefusedException;
 import agent.permission.Workspace;
 import agent.trace.Redactor;
@@ -14,14 +16,17 @@ public final class UserMessageBuilder {
 
     private final Workspace workspace;
     private final Redactor redactor;
+    private final ProjectInstructions instructions;
 
-    public UserMessageBuilder(Workspace workspace, Redactor redactor) {
+    public UserMessageBuilder(Workspace workspace, Redactor redactor, ProjectInstructions instructions) {
         this.workspace = workspace;
         this.redactor = redactor;
+        this.instructions = instructions;
     }
 
-    List<Block> build(String request, EditorContext editor) {
+    List<Block> build(String request, EditorContext editor, List<Msg> history) {
         List<Block> blocks = new ArrayList<>();
+        instructions.loadIfNew(history).ifPresent(blocks::add);
         if (editor != null) {
             String description = describe(editor);
             if (description != null) blocks.add(new Block.Text(description));

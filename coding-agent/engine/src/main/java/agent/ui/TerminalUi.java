@@ -49,6 +49,14 @@ public final class TerminalUi implements EventSink {
                         usage.cacheRead(), usage.cacheWrite(), usage.output(), usage.costUsd()));
                 unfinishedTextIsVisible = false;
             }
+            case AgentEvent.TodosChanged(var items) -> items.forEach(item -> note("  " + switch (item.status()) {
+                case PENDING -> "[ ] ";
+                case IN_PROGRESS -> "[>] ";
+                case DONE -> "[x] ";
+            } + firstLine(item.text())));
+            case AgentEvent.ContextReduced reduced -> note("  [summarized the conversation, because %s: %,d to about %,d tokens]"
+                    .formatted(reduced.reason(), reduced.tokensBefore(), reduced.tokensAfter()));
+            case AgentEvent.Notice(String text) -> note("  [" + text + "]");
             case AgentEvent.TurnFinished(var result) -> note(
                     "[%s, %d steps, $%.4f]".formatted(result.end(), result.steps(), result.costUsd()));
         }

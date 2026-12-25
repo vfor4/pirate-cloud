@@ -23,6 +23,12 @@ export type Preview =
   | { kind: 'command'; command: string; cwd: string }
   | { kind: 'other'; text: string };
 
+/** One line of an old conversation. */
+export interface ChatLine {
+  fromUser: boolean;
+  text: string;
+}
+
 export interface TodoItem {
   text: string;
   status: 'pending' | 'in_progress' | 'done';
@@ -65,7 +71,8 @@ export interface UsageUpdate {
 }
 
 export type FromEngine =
-  | { type: 'ready'; protocolVersion: number; sessionId: string; model: string; mode: Mode; resumed?: boolean }
+  | { type: 'ready'; protocolVersion: number; sessionId: string; model: string; mode: Mode; resumed?: boolean; lines?: ChatLine[] }
+  | { type: 'notice'; turnId: string; text: string }
   | { type: 'text_delta'; turnId: string; text: string }
   | { type: 'thinking_delta'; turnId: string; text: string }
   | { type: 'stream_reset'; turnId: string; reason: string }
@@ -78,7 +85,7 @@ export type FromEngine =
   | { type: 'todo_update'; turnId: string; items: TodoItem[] }
   | UsageUpdate
   | {
-      type: 'context_reduced'; turnId: string; method: string; reason: string;
+      type: 'context_reduced'; turnId: string; reason: string;
       tokensBefore: number; tokensAfter: number;
     }
   | TraceStep

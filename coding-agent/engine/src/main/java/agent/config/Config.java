@@ -1,5 +1,6 @@
 package agent.config;
 
+import agent.context.Compactor;
 import agent.llm.PriceTable;
 import agent.loop.LoopLimits;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -21,6 +22,7 @@ public record Config(
         int totalTimeoutMinutes,
         LoopLimits limits,
         int maxToolResultChars,
+        Compactor.Settings context,
         Map<String, List<PriceTable.Price>> prices) {
 
     /** @param main does the work. @param small is for subagents (Phase 6). */

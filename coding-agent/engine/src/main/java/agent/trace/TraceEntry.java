@@ -29,4 +29,14 @@ public sealed interface TraceEntry {
             String callId, String tool, JsonNode input, String permission, String why, ToolStatus status,
             String result, long millis)
             implements TraceEntry {}
+
+    /**
+     * The conversation was replaced by a summary.
+     *
+     * @param start the message the conversation goes on with
+     * @param tokensAfter an estimate, the exact number comes with the next model call
+     */
+    @JsonTypeName("compaction")
+    record Compaction(String reason, long tokensBefore, long tokensAfter, JsonNode start, long millis)
+            implements TraceEntry {}
 }

@@ -27,7 +27,7 @@ class Setup {
             queueMicrotask(() => handlers.onMessage({ type: 'ready', protocolVersion: 1, sessionId: 's1', model: 'm', mode: 'default' }));
           }
         },
-        dispose: () => {},
+        dispose: async () => {},
       };
     },
     prepareTurn: async () => undefined,
@@ -36,7 +36,7 @@ class Setup {
     toChat: message => this.chat.push(message),
     toInspector: () => {},
     clearInspector: () => {},
-    pickRequest: async () => 0,
+    pick: async () => 0,
   } satisfies Host);
 
   last<T extends ToEngine['type']>(type: T): Extract<ToEngine, { type: T }> {
@@ -99,6 +99,29 @@ test('after a crash the engine starts again with the same session, but not forev
   assert.equal(setup.starts, 3, 'after three crashes in a minute it waits for the user');
   await setup.startTurn();
   assert.equal(setup.starts, 4);
+});
+
+test('an old session is opened by a new engine and shown', async () => {
+  const setup = new Setup();
+  const turnId = await setup.startTurn();
+  setup.receive({ type: 'turn_finished', turnId, reason: 'completed', text: '', steps: 1, costUsd: 0 });
+  const resuming = setup.controller.handle({ type: 'send', text: '/resume' });
+  await new Promise(setImmediate);
+  setup.receive({
+    type: 'command_result', requestId: setup.last('command').requestId, ok: true, data: { sessions: [{ id: 's0', title: 'Old' }] },
+  });
+  await resuming;
+  assert.equal(setup.starts, 2);
+  assert.equal(setup.last('init').resumeSessionId, 's0');
+});
+
+test('a fatal error is not tried again with the same session', async () => {
+  const setup = new Setup();
+  await setup.startTurn();
+  setup.receive({ type: 'error', code: 'failed', message: 'This session is already open somewhere else.', fatal: true });
+  await setup.startTurn();
+  assert.equal(setup.starts, 2);
+  assert.equal(setup.last('init').resumeSessionId, undefined);
 });
 
 test('a panel that was closed gets its content again', async () => {

@@ -2,7 +2,7 @@
 
 A small coding agent, built to learn how an agent harness works. The engine is plain Java 21 with a hand-written agent loop. It runs in VS Code or in the terminal.
 
-**Status: Phase 3.** The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step.
+**Status: Phase 4.** The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step. Long conversations are summarized, and old sessions can be resumed.
 
 ## Build and test
 
@@ -21,7 +21,7 @@ This compiles everything and runs all tests. They use a fake API on your own com
 
 - Edits open in the diff editor before they happen. Commands are shown in the chat.
 - The magnifying glass above the chat opens the **Inspector**: the exact requests and answers, tokens, cost, and why a tool was allowed.
-- `/clear` starts a new conversation, `/rewind` goes back to before a request. "Set API Key" and "Restart Engine" are in the command palette.
+- The commands below also work in the chat panel. "Set API Key" and "Restart Engine" are in the command palette.
 - The settings are under "Coding Agent". The engine's log is in the output channel of the same name.
 
 ## Run in the terminal
@@ -34,9 +34,26 @@ engine\build\install\agent\bin\agent --workspace C:\path\to\project             
 engine\build\install\agent\bin\agent --workspace C:\path\to\project -p "task"    one task, then exit
 ```
 
-- In the chat, press **Enter on an empty line** to stop the agent. `/mode` changes what needs approval, `/rewind` goes back to before a request, `/exit` quits.
+- In the chat, press **Enter on an empty line** to stop the agent. `/exit` quits.
+- `--resume <id>` goes on with an old session. `/resume` lists them.
 - With `-p`, only the answer goes to stdout. The exit code is 0 for a finished answer, 1 if the agent stopped early and 2 for wrong options.
 - Each model call prints its tokens and cost. One turn stops after 50 steps or about $2. The cost is checked between model calls, so the last call can go over the limit.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/rewind` | Go back to before a request: conversation and files. Changes made by commands stay |
+| `/clear` | Start a new conversation. The files stay |
+| `/resume` | Go on with an old session of this project |
+| `/compact` | Replace the conversation by a summary now |
+| `/context` | Show what fills the context |
+| `/cost` | Show tokens, cache hits and cost of the session |
+| `/mode` | Change what needs your approval |
+
+## Tell the agent about your project
+
+Put an `AGENT.md` in the root of the project: how to build and test, conventions, things to avoid. The agent gets it with your first request, and again when it changes. It cannot change permissions.
 
 ## Permissions
 
@@ -76,7 +93,7 @@ Searching uses ripgrep if it is in `PATH` or if `AGENT_RG` holds its full path. 
 
 - The code the agent reads is sent to the Claude API.
 - **Traces** in `~/.coding-agent/traces/` hold your prompts and code. They never contain the API key. Do not share or commit them.
-- **Copies** of changed files are in `~/.coding-agent/sessions/`, so that `/rewind` works. Nothing deletes them automatically.
+- **Transcripts** and copies of changed files are in `~/.coding-agent/sessions/`, so that `/resume` and `/rewind` work. Nothing deletes them automatically.
 - The file tools cannot reach files outside the workspace, or files that usually hold secrets, such as `.env` and private keys. This works by file name. **A password inside a normal file, such as `application.yml`, is not protected.**
 
 ## Live test
@@ -93,4 +110,5 @@ gradlew :engine:liveTest
 - [Phase 1: the core loop](docs/phase-1.md)
 - [Phase 2: acting safely](docs/phase-2.md)
 - [Phase 3: VS Code](docs/phase-3.md)
+- [Phase 4: context engineering](docs/phase-4.md)
 - [Decisions for you to review](docs/review-later.md)

@@ -3,11 +3,11 @@ package agent.loop;
 import static agent.testing.FakeLlmClient.call;
 import static org.junit.jupiter.api.Assertions.*;
 
-import agent.llm.LlmRequest;
 import agent.llm.StopReason;
 import agent.message.Block;
 import agent.message.History;
 import agent.message.Msg;
+import agent.testing.Contexts;
 import agent.testing.FakeLlmClient;
 import agent.testing.FakeTool;
 import agent.testing.Permissions;
@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Timeout;
 class AgentLoopTest {
 
     private final FakeLlmClient llm = new FakeLlmClient();
-    private final History history = new History();
+    private final History history = new History(History.Listener.NONE);
     private final List<AgentEvent> events = new CopyOnWriteArrayList<>();
     private final FakeTool read = new FakeTool("Read", Access.READ, value -> {
         if (value.equals("missing.txt")) throw new IllegalArgumentException("No such file: missing.txt");
@@ -42,9 +42,11 @@ class AgentLoopTest {
         var tools = new java.util.ArrayList<agent.tools.Tool>(List.of(extraTools));
         tools.add(read);
         var registry = new ToolRegistry(tools);
+        var context = Contexts.plain(registry);
         return new AgentLoop(
                 llm,
-                h -> new LlmRequest("system prompt", registry.specs(), h.messages()),
+                context,
+                Contexts.never(context),
                 new ToolExecutor(registry, Permissions.allowAll(), events::add, new Redactor(List.of()), Tracer.NONE, 10_000),
                 limits,
                 events::add);
@@ -194,13 +196,6 @@ class AgentLoopTest {
     }
 
     @Test
-    void aFullContextWindowEndsTheTurn() {
-        llm.answers(StopReason.MODEL_CONTEXT_WINDOW_EXCEEDED, readCall("c1", "a"));
-        assertEquals(TurnEnd.CONTEXT_FULL, run("Go").end());
-        assertEquals(0, read.runs());
-    }
-
-    @Test
     void anUnknownStopReasonIsAnErrorNotAGuess() {
         llm.answers(StopReason.UNKNOWN, readCall("c1", "a"));
         assertEquals(TurnEnd.ERROR, run("Go").end());
@@ -306,6 +301,8 @@ class AgentLoopTest {
         TurnResult result = loop(LoopLimits.DEFAULT, bash).runTurn(history, Msg.User.text("Go"), cancel);
         assertEquals(TurnEnd.CANCELLED, result.end());
         assertEquals(1, result.steps(), "the model must not be called again after a cancel");
-        nextTurnWorks();
+        llm.says("still here");
+        assertEquals("still here", loop(LoopLimits.DEFAULT, bash)
+                .runTurn(history, Msg.User.text("continue"), new CancelToken()).text());
     }
 }

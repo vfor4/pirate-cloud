@@ -1,57 +1,48 @@
 package agent.testing;
 
-import agent.llm.LlmRequest;
-import agent.loop.AgentLoop;
+import agent.AgentFactory;
+import agent.config.Config;
 import agent.loop.CancelToken;
-import agent.loop.LoopLimits;
-import agent.loop.ToolExecutor;
 import agent.loop.TurnResult;
 import agent.message.Block;
 import agent.message.Msg;
-import agent.permission.PermissionGate;
-import agent.permission.Workspace;
+import agent.permission.Approver;
+import agent.permission.Mode;
 import agent.session.AgentSession;
-import agent.session.Checkpoints;
-import agent.session.UserMessageBuilder;
-import agent.tools.BashTool;
-import agent.tools.EditTool;
-import agent.tools.FileChanges;
-import agent.tools.ReadLog;
-import agent.tools.ReadTool;
-import agent.tools.Shell;
-import agent.tools.ToolRegistry;
-import agent.tools.WriteTool;
-import agent.trace.Redactor;
-import agent.trace.Tracer;
+import agent.ui.AgentEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
-/** The real session with real tools on real files. Only the model is scripted. */
+/** The complete agent, put together exactly like the real one, on real files. Only the model is scripted. */
 public final class TestAgent {
 
+    public static final Approver ALLOW_ALL = request -> new Approver.AllowOnce();
+
     public final FakeLlmClient llm = new FakeLlmClient();
+    public final List<AgentEvent> events = new CopyOnWriteArrayList<>();
     public final AgentSession session;
     public final Path project;
+    public final Path home;
 
-    public TestAgent(Path temp, PermissionGate permissions) throws IOException {
-        var workspace = new Workspace(Files.createDirectories(temp.resolve("project")));
-        project = workspace.root();
-        var readLog = new ReadLog();
-        var checkpoints = new Checkpoints(workspace, temp.resolve("copies"));
-        var changes = new FileChanges(workspace, readLog, checkpoints);
-        var tools = new ArrayList<agent.tools.Tool>(
-                List.of(new ReadTool(workspace, readLog), new EditTool(changes), new WriteTool(changes)));
-        Shell.findBash().ifPresent(bash -> tools.add(new BashTool(workspace, new Shell(bash))));
-        var registry = new ToolRegistry(tools);
-        var executor = new ToolExecutor(
-                registry, permissions, event -> {}, new Redactor(List.of("top-secret-value")), Tracer.NONE, 30_000);
-        var loop = new AgentLoop(llm, history -> new LlmRequest("system", registry.specs(), history.messages()),
-                executor, LoopLimits.DEFAULT, event -> {});
-        session = new AgentSession("test", loop, permissions, checkpoints, readLog,
-                new UserMessageBuilder(workspace, new Redactor(List.of())));
+    public TestAgent(Path temp, Approver approver) throws IOException {
+        this(temp, approver, null, null);
+    }
+
+    /**
+     * @param config JSON that replaces some of the default settings, or null
+     * @param resume id of an old session, or null
+     */
+    public TestAgent(Path temp, Approver approver, String config, String resume) throws IOException {
+        project = Files.createDirectories(temp.resolve("project")).toRealPath();
+        home = temp.resolve("home");
+        Path file = null;
+        if (config != null) file = Files.writeString(temp.resolve("config.json"), config);
+        session = AgentFactory.open(new AgentFactory.Setup(Config.load(file), project, home, Mode.DEFAULT, List.of(),
+                approver, events::add, (number, entry) -> {}, resume), (model, tracer) -> llm);
     }
 
     public void write(String path, String text) throws IOException {
@@ -77,5 +68,10 @@ public final class TestAgent {
             results.add((Block.ToolResult) message.blocks().getFirst());
         }
         return results;
+    }
+
+    /** All text the model got in one request, for tests that only ask whether something is in there. */
+    public String request(int index) {
+        return llm.requests().get(index).messages().toString();
     }
 }

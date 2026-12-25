@@ -24,10 +24,16 @@ public sealed interface Msg {
     /**
      * What the model answered. {@code blocks} is for us to read. {@code raw} is the exact JSON from the API and is
      * what we send back: thinking blocks are signed, so they must return unchanged.
+     *
+     * @param contextTokens size of the conversation up to and including this answer, measured by the API
      */
-    record Assistant(List<Block> blocks, JsonNode raw) implements Msg {
+    record Assistant(List<Block> blocks, JsonNode raw, long contextTokens) implements Msg {
         public Assistant {
             blocks = List.copyOf(blocks);
+        }
+
+        public static Assistant of(JsonNode raw, long contextTokens) {
+            return new Assistant(MessageJson.blocks(raw), raw, contextTokens);
         }
 
         public List<Block.ToolUse> toolCalls() {

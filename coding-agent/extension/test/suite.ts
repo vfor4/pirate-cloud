@@ -53,6 +53,12 @@ export async function run(): Promise<void> {
   assert.equal(edit.permission, 'allowed once by the user');
   assert.ok(!JSON.stringify(await controller.traceDetail(8)).includes('test-key-123456'));
 
+  // A new engine goes on with the same session, like after a crash.
+  controller.restart();
+  await controller.handle({ type: 'send', text: '/cost' });
+  const cost = messages.findLast(message => message.type === 'notice');
+  assert.ok(cost?.type === 'notice' && cost.text.includes('5 model calls'), JSON.stringify(cost));
+
   await controller.handle({ type: 'send', text: '/rewind 1' });
   assert.ok(readFileSync(file, 'utf8').includes('quantity > BULK'));
 }

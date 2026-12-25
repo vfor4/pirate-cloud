@@ -4,7 +4,6 @@ import static agent.testing.FakeLlmClient.call;
 import static org.junit.jupiter.api.Assertions.*;
 
 import agent.message.Block;
-import agent.testing.Permissions;
 import agent.testing.TestAgent;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,7 +21,7 @@ class FileChangeToolsTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        agent = new TestAgent(temp, Permissions.allowAll());
+        agent = new TestAgent(temp, TestAgent.ALLOW_ALL);
         agent.write("a.txt", "one\ntwo\ntwo\nthree\n");
     }
 
@@ -104,11 +103,11 @@ class FileChangeToolsTest {
 
     @Test
     void doesNotReplaceARealSecretWithItsPlaceholder() throws Exception {
-        agent.write("app.yml", "name: x\nkey: top-secret-value\n");
+        agent.write("app.yml", "name: x\nkey: test-key-of-the-build\n");
         var results = agent.turn(read("app.yml"), write("app.yml", "name: y\nkey: [REDACTED]\n"));
         assertTrue(results.getFirst().text().contains("[REDACTED]"));
         assertTrue(results.getLast().text().contains("destroy the real value"), results.getLast().text());
         agent.turn(edit("app.yml", "name: x", "name: y"));
-        assertEquals("name: y\nkey: top-secret-value\n", agent.read("app.yml"));
+        assertEquals("name: y\nkey: test-key-of-the-build\n", agent.read("app.yml"));
     }
 }

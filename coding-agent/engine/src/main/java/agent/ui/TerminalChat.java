@@ -1,5 +1,6 @@
 package agent.ui;
 
+import agent.llm.CancelledException;
 import agent.loop.CancelToken;
 import agent.loop.TurnEnd;
 import agent.loop.TurnResult;
@@ -8,6 +9,7 @@ import agent.permission.Approver;
 import agent.permission.Mode;
 import agent.session.AgentSession;
 import agent.session.Checkpoints;
+import agent.session.SessionStore;
 import agent.tools.Preview;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.function.Function;
 
 /**
  * The chat in the terminal. One thread only reads the keyboard, the other one runs the turns. With a single thread,
@@ -27,6 +30,10 @@ public final class TerminalChat implements Approver {
             Type a request. Press Enter on an empty line to stop the agent.
               /mode [default|acceptEdits|plan]   show or change what needs your approval
               /rewind [number]                   list your requests, or go back to before one of them
+              /clear                             start a new conversation
+              /resume [number]                   list old sessions of this project, or go on with one
+              /compact                           replace the conversation by a summary now
+              /context, /cost                    what fills the context, and what the session has cost
               /exit""";
 
     private final PrintStream out;
@@ -38,6 +45,7 @@ public final class TerminalChat implements Approver {
     private CancelToken running;
     private boolean asking;
     private boolean closed;
+    private boolean started;
 
     public TerminalChat(PrintStream out, BufferedReader keyboard) {
         this.out = out;
@@ -112,9 +120,21 @@ public final class TerminalChat implements Approver {
 
     // ---- turns ----
 
-    public void run(AgentSession session) {
-        Thread.ofPlatform().daemon().start(this::readKeyboard);
-        out.println(HELP);
+    /**
+     * Returns when the user is done.
+     *
+     * @param old earlier sessions of this project
+     * @return the id of the session to go on with, or null to exit
+     */
+    public String run(AgentSession session, List<SessionStore.Entry> old) {
+        if (!started) {
+            started = true;
+            Thread.ofPlatform().daemon().start(this::readKeyboard);
+            out.println(HELP);
+        }
+        for (AgentSession.Line line : session.lines()) {
+            out.println((line.fromUser() ? "\n> " : "") + TerminalUi.clean(line.text()));
+        }
         while (true) {
             out.print("\n" + (session.mode() == Mode.DEFAULT ? "" : session.mode() + " ") + "> ");
             out.flush();
@@ -122,19 +142,43 @@ public final class TerminalChat implements Approver {
             try {
                 line = requests.take();
             } catch (InterruptedException e) {
-                return;
+                return null;
             }
-            if (line.isEmpty() || line.get().equals("/exit")) return;
+            if (line.isEmpty() || line.get().equals("/exit")) return null;
+            if (line.get().startsWith("/resume")) {
+                String id = chooseSession(old, line.get().substring("/resume".length()).strip());
+                if (id != null) return id;
+                continue;
+            }
             if (line.get().startsWith("/")) {
                 command(session, line.get());
                 continue;
             }
-            var cancel = new CancelToken();
-            setRunning(cancel);
-            TurnResult result = session.runTurn(line.get(), cancel);
-            setRunning(null);
+            TurnResult result = stoppable(cancel -> session.runTurn(line.get(), cancel));
             if (result.end() != TurnEnd.COMPLETED) out.println(TerminalUi.clean(result.text()));
         }
+    }
+
+    private <T> T stoppable(Function<CancelToken, T> work) {
+        var cancel = new CancelToken();
+        setRunning(cancel);
+        try {
+            return work.apply(cancel);
+        } finally {
+            setRunning(null);
+        }
+    }
+
+    private String chooseSession(List<SessionStore.Entry> old, String number) {
+        if (number.matches("\\d{1,3}")) {
+            int index = Integer.parseInt(number) - 1;
+            if (index >= 0 && index < old.size()) return old.get(index).id();
+        }
+        for (int i = 0; i < old.size(); i++) {
+            out.println((i + 1) + "  " + old.get(i).id() + "  " + TerminalUi.clean(old.get(i).title()));
+        }
+        out.println(old.isEmpty() ? "There are no old sessions of this project." : "Use /resume <number>.");
+        return null;
     }
 
     private synchronized void setRunning(CancelToken cancel) {
@@ -151,10 +195,19 @@ public final class TerminalChat implements Approver {
                     out.println("Mode: " + session.mode());
                 }
                 case "/rewind" -> rewind(session, argument);
+                case "/clear" -> {
+                    session.clear();
+                    out.println("New conversation. The files stay as they are.");
+                }
+                case "/compact" -> out.println(stoppable(session::compact));
+                case "/context" -> out.println(session.contextReport());
+                case "/cost" -> out.println(session.costReport());
                 default -> out.println(HELP);
             }
         } catch (IllegalArgumentException | IOException e) {
             out.println(e.getMessage());
+        } catch (CancelledException e) {
+            out.println("Stopped. Nothing was changed.");
         }
     }
 

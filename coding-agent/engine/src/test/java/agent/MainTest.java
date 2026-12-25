@@ -140,7 +140,7 @@ class MainTest {
         assertEquals("Gr\u00fc\u00dfe: Account.java:1[2J\n", output.out());
         assertTrue(output.err().contains("> Read"), output.err());
 
-        String result = api.requests.get(1).at("/messages/2/content/0/content").asText();
+        String result = api.requests.get(1).at("/messages/3/content/0/content").asText();
         assertEquals("     1\tclass Account {}\n     2\t// key [REDACTED]\n", result);
         checkTrace();
     }
@@ -177,7 +177,7 @@ class MainTest {
         assertTrue(output.out().contains("First answer.") && output.out().contains("Second answer."), output.out());
         assertTrue(output.err().contains("Busy. Trying again"), output.err());
         assertFalse(output.err().contains("Ignore the unfinished text"), "no text was shown yet");
-        assertEquals(3, api.requests.get(2).path("messages").size());
+        assertEquals(4, api.requests.get(2).path("messages").size(), "request, reminder, answer, request");
     }
 
     @Test

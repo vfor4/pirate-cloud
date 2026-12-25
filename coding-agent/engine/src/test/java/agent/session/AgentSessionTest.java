@@ -4,7 +4,7 @@ import static agent.testing.FakeLlmClient.call;
 import static org.junit.jupiter.api.Assertions.*;
 
 import agent.message.Block;
-import agent.testing.Permissions;
+import agent.message.Msg;
 import agent.testing.TestAgent;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,7 +22,7 @@ class AgentSessionTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        agent = new TestAgent(temp, Permissions.allowAll());
+        agent = new TestAgent(temp, TestAgent.ALLOW_ALL);
         agent.write("a.txt", "v0");
     }
 
@@ -46,10 +46,10 @@ class AgentSessionTest {
         assertEquals(1, agent.session.requests().size());
 
         int messagesInFirstTurn = 6; // request, call, result, call, result, answer
-        agent.llm.rewound();
         var results = agent.turn(edit("v1", "v9"));
         assertTrue(results.getFirst().text().contains("Read a.txt first"), "it no longer remembers the content");
-        assertEquals(messagesInFirstTurn + 3, agent.llm.requests().getLast().messages().size());
+        long messages = agent.llm.requests().getLast().messages().stream().filter(m -> !(m instanceof Msg.Reminder)).count();
+        assertEquals(messagesInFirstTurn + 3, messages);
 
         agent.session.rewind(1);
         assertEquals("v0", agent.read("a.txt"));

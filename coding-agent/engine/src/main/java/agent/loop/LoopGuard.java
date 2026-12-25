@@ -31,7 +31,12 @@ public final class LoopGuard {
     /** Tell the guard about each finished model call. */
     public void recordStep(Usage usage) {
         steps++;
-        costUsd += usage.costUsd();
+        recordCost(usage.costUsd());
+    }
+
+    /** For model calls that are not a step of their own, such as writing a summary. */
+    public void recordCost(double usd) {
+        costUsd += usd;
     }
 
     /**

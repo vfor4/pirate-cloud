@@ -1,8 +1,13 @@
 package agent.tools;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.BitSet;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -17,7 +22,9 @@ public final class ReadLog {
         }
     }
 
-    private final Map<Path, Seen> files = new HashMap<>();
+    private final Map<Path, Seen> files = new LinkedHashMap<>();
+    /** When we last compared a file with what the model saw. Saves reading unchanged files on every step. */
+    private final Map<Path, FileTime> checked = new LinkedHashMap<>();
 
     synchronized void sawLines(Path file, String hash, int first, int last, int lineCount) {
         Seen seen = files.get(file);
@@ -50,8 +57,25 @@ public final class ReadLog {
         return null;
     }
 
-    /** After a rewind the model no longer remembers what it read. */
+    /** Files that are different now from what the model saw, because of the user or of a command. */
+    public synchronized List<Path> changedOutside() {
+        List<Path> changed = new ArrayList<>();
+        files.forEach((file, seen) -> {
+            try {
+                FileTime modified = Files.getLastModifiedTime(file);
+                if (modified.equals(checked.get(file))) return;
+                if (TextFiles.hash(Files.readAllBytes(file)).equals(seen.hash())) checked.put(file, modified);
+                else changed.add(file);
+            } catch (IOException e) {
+                changed.add(file); // most likely it was deleted
+            }
+        });
+        return changed;
+    }
+
+    /** After a rewind or a summary the model no longer has what it read. */
     public synchronized void clear() {
         files.clear();
+        checked.clear();
     }
 }

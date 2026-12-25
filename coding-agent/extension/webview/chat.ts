@@ -57,7 +57,7 @@ function draw(message: ToChat): void {
       return;
     case 'notice':
       endParagraph();
-      add(el('div', message.level === 'error' ? 'notice error' : 'notice', message.text));
+      add(el('div', message.level === 'info' ? 'notice' : `notice ${message.level}`, message.text));
       return;
     case 'text_delta':
       thinking = undefined;

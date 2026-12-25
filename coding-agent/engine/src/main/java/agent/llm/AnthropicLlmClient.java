@@ -87,7 +87,7 @@ public final class AnthropicLlmClient implements LlmClient {
             Usage usage = usageOf(message);
             tracer.record(new TraceEntry.ModelCall(attempt, requestJson, SdkMapper.JSON.valueToTree(message), null,
                     usage.costUsd(), millisSince(start)));
-            Msg.Assistant answer = mapper.toAssistant(message);
+            Msg.Assistant answer = mapper.toAssistant(message, usage.contextTokens());
             return new LlmResponse(answer, SdkMapper.toStopReason(message), SdkMapper.stopDetail(message), usage);
         } catch (RuntimeException e) {
             tracer.record(

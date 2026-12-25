@@ -5,7 +5,6 @@ import agent.message.Msg;
 import agent.tools.ToolSpec;
 import com.anthropic.core.ObjectMappers;
 import com.anthropic.models.messages.CacheControlEphemeral;
-import com.anthropic.models.messages.ContentBlock;
 import com.anthropic.models.messages.ContentBlockParam;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
@@ -19,7 +18,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -98,16 +96,12 @@ final class SdkMapper {
 
     // ---- from the API ----
 
-    Msg.Assistant toAssistant(Message message) {
+    Msg.Assistant toAssistant(Message message, long contextTokens) {
         // toParam() gives the form the API accepts as input. From here on, we store it and never touch it again.
         ArrayNode raw = JSON.<JsonNode>valueToTree(message.toParam()).withArray("content");
-        List<Block> blocks = new ArrayList<>(message.content().stream().map(SdkMapper::toBlock).toList());
         // An answer that hit the output limit may end in a half-finished block, which the API would not take back.
-        while (!raw.isEmpty() && isUnfinished(raw.get(raw.size() - 1))) {
-            raw.remove(raw.size() - 1);
-            blocks.removeLast();
-        }
-        return new Msg.Assistant(List.copyOf(blocks), raw);
+        while (!raw.isEmpty() && isUnfinished(raw.get(raw.size() - 1))) raw.remove(raw.size() - 1);
+        return Msg.Assistant.of(raw, contextTokens);
     }
 
     private static boolean isUnfinished(JsonNode block) {
@@ -116,16 +110,6 @@ final class SdkMapper {
             case "text" -> block.path("text").asText().isEmpty();
             default -> false;
         };
-    }
-
-    private static Block toBlock(ContentBlock block) {
-        if (block.isText()) return new Block.Text(block.asText().text());
-        if (block.isThinking()) return new Block.Thinking(block.asThinking().thinking());
-        if (block.isToolUse()) {
-            var use = block.asToolUse();
-            return new Block.ToolUse(use.id(), use.name(), JSON.valueToTree(use._input()));
-        }
-        return new Block.Other(JSON.valueToTree(block).path("type").asText("unknown"));
     }
 
     static StopReason toStopReason(Message message) {

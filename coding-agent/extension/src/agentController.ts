@@ -6,7 +6,7 @@ import type { FromChat, ToChat } from './uiMessages';
 
 export interface Engine {
   send(message: ToEngine): void;
-  dispose(): void;
+  dispose(): Promise<void>;
 }
 
 /** What the controller needs from VS Code. An interface, so that the logic can be tested without an editor. */
@@ -23,7 +23,8 @@ export interface Host {
   toChat(message: ToChat): void;
   toInspector(step: TraceStep): void;
   clearInspector(): void;
-  pickRequest(requests: string[]): Promise<number | undefined>;
+  /** The index of the chosen line. */
+  pick(lines: string[], question: string): Promise<number | undefined>;
 }
 
 const MAX_CRASHES_PER_MINUTE = 3;
@@ -32,7 +33,9 @@ const MAX_CRASHES_PER_MINUTE = 3;
 export class AgentController {
   private engine?: Engine;
   private starting?: Promise<boolean>;
+  private closing: Promise<void> = Promise.resolve();
   private ready?: (ok: boolean) => void;
+  private showOldLines = false;
   private turnId?: string;
   private mode: Mode;
   private sessionId?: string;
@@ -121,14 +124,12 @@ export class AgentController {
     if (!(await this.ensureEngine())) return;
     this.show({ type: 'user', text: line });
     try {
+      if (name === 'resume') return await this.resume();
       const args = await this.argumentsFor(name, argument);
       if (!args) return;
       const data = await this.ask(name, args);
-      if (name === 'clear') {
-        this.history.length = 0;
-        this.host.toChat({ type: 'reset' });
-      }
-      this.notice(describeResult(name, args, data));
+      if (name === 'clear') this.emptyPanel();
+      this.notice(describeResult(name, args, data), name === 'context' || name === 'cost' ? 'table' : 'info');
     } catch (error) {
       this.notice((error as Error).message, 'error');
     }
@@ -140,14 +141,39 @@ export class AgentController {
     if (argument) return { to: Number(argument) };
     const { requests } = (await this.ask('rewind', {})) as { requests: string[] };
     if (requests.length === 0) throw new Error('There is nothing to go back to.');
-    const index = await this.host.pickRequest(requests);
+    const index = await this.host.pick(requests, 'Go back to before which request?');
     return index === undefined ? undefined : { to: index + 1 };
+  }
+
+  private async resume(): Promise<void> {
+    const { sessions } = (await this.ask('resume', {})) as { sessions: { id: string; title: string }[] };
+    if (sessions.length === 0) throw new Error('There are no other sessions of this project.');
+    const index = await this.host.pick(sessions.map(session => `${session.title}  (${session.id})`), 'Go on with which session?');
+    const chosen = index === undefined ? undefined : sessions[index];
+    if (!chosen) return;
+    this.stopEngine();
+    this.sessionId = chosen.id;
+    this.showOldLines = true;
+    await this.ensureEngine();
+  }
+
+  private emptyPanel(): void {
+    this.history.length = 0;
+    this.host.toChat({ type: 'reset' });
   }
 
   // ---- requests with an answer ----
 
   private ask(name: string, args: Record<string, unknown>): Promise<unknown> {
-    return this.request(requestId => ({ type: 'command', requestId, name, args })).then(answer => {
+    return this.request(requestId => {
+      if (name === 'compact') {
+        // It calls the model, so it takes a while and the stop button must work.
+        this.turnId = requestId;
+        this.sendState();
+      }
+      return { type: 'command', requestId, name, args };
+    }).then(answer => {
+      if (name === 'compact') this.endTurn();
       if (answer.type !== 'command_result' || !answer.ok) {
         throw new Error((answer.type === 'command_result' && answer.message) || 'The command failed.');
       }
@@ -179,6 +205,7 @@ export class AgentController {
   }
 
   private async startEngine(): Promise<boolean> {
+    await this.closing;
     const engine = await this.host.startEngine({
       onMessage: message => this.receive(message),
       onCrash: reason => this.crashed(reason),
@@ -204,12 +231,22 @@ export class AgentController {
   private receive(message: FromEngine): void {
     switch (message.type) {
       case 'ready':
-        if (this.sessionId !== message.sessionId) {
+        if (this.sessionId !== message.sessionId || this.showOldLines) {
           this.steps.length = 0; // the numbers of an old session would open the wrong records
           this.host.clearInspector();
         }
         this.sessionId = message.sessionId;
+        if (this.showOldLines) {
+          this.showOldLines = false;
+          this.emptyPanel();
+          for (const line of message.lines ?? []) {
+            this.show(line.fromUser
+              ? { type: 'user', text: line.text }
+              : { type: 'text_delta', turnId: '', text: line.text });
+          }
+        }
         this.ready?.(true);
+        this.ready = undefined;
         break;
       case 'approval_request':
         this.approvals.set(message.approvalId, message);
@@ -229,10 +266,18 @@ export class AgentController {
         this.show(message);
         this.endTurn();
         break;
+      case 'notice':
+        this.notice(message.text);
+        break;
       case 'error':
         this.notice(message.message, 'error');
         for (const resolve of this.waiting.values()) resolve(message);
         this.waiting.clear();
+        if (message.fatal) {
+          // Trying the same again would fail again, for example if another window has this session open.
+          this.stopEngine();
+          this.sessionId = undefined;
+        }
         break;
       default:
         this.show(message);
@@ -256,7 +301,7 @@ export class AgentController {
     this.crashes = [...this.crashes.filter(time => now - time < 60_000), now];
     const giveUp = !wasReady || this.crashes.length >= MAX_CRASHES_PER_MINUTE;
     this.notice(
-      `${reason}. ${wasRunning ? 'The running work was lost. ' : ''}${giveUp ? 'It starts again with your next message. See the output channel "Coding Agent".' : 'Starting it again.'}`,
+      `${reason}. ${wasRunning ? 'The running request stopped, but the conversation is kept. ' : ''}${giveUp ? 'It starts again with your next message. See the output channel "Coding Agent".' : 'Starting it again.'}`,
       'error',
     );
     if (!giveUp) void this.ensureEngine();
@@ -273,16 +318,22 @@ export class AgentController {
     this.sendState();
   }
 
-  restart(): void {
-    this.engine?.dispose();
+  private stopEngine(): void {
+    if (this.engine) this.closing = this.engine.dispose();
     this.engine = undefined;
     this.starting = undefined;
+    this.ready?.(false);
+    this.ready = undefined;
     this.endTurn();
+  }
+
+  restart(): void {
+    this.stopEngine();
     this.notice('The engine starts again with your next message.');
   }
 
   dispose(): void {
-    this.engine?.dispose();
+    void this.engine?.dispose();
   }
 
   // ---- to the chat panel ----
@@ -292,7 +343,7 @@ export class AgentController {
     this.host.toChat(message);
   }
 
-  private notice(text: string, level: 'info' | 'error' = 'info'): void {
+  private notice(text: string, level: 'info' | 'error' | 'table' = 'info'): void {
     this.show({ type: 'notice', text, level });
   }
 

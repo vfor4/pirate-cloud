@@ -2,10 +2,10 @@
 import type { FromEngine, Mode, TraceStep } from './protocol';
 
 export type ToChat =
-  | FromEngine
+  | Exclude<FromEngine, { type: 'notice' }>
   | { type: 'reset' }
   | { type: 'user'; text: string; note?: string }
-  | { type: 'notice'; text: string; level: 'info' | 'error' }
+  | { type: 'notice'; text: string; level: 'info' | 'error' | 'table' }
   | { type: 'approval_closed'; approvalId: string; outcome: string }
   | { type: 'state'; running: boolean; mode: Mode };
 

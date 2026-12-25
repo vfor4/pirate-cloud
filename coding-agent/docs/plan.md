@@ -21,10 +21,10 @@ So history is **append-only**. Three operations are safe: adding at the end, cut
 | Step | Brief | Plan |
 |---|---|---|
 | 1 | Cap tool output | Same, done before the result first enters history |
-| 2 | Clear old tool results | Ask the API to do it (`clear_tool_uses_20250919`, beta). Our copy stays complete, so signatures stay valid. Off by default, see below |
+| 2 | Clear old tool results | Not built. The API could do it (`clear_tool_uses_20250919`, beta), see below |
 | 3 | Summarize at 80% | Same: summary + `AGENT.md` + task list, with no old messages kept after it |
 
-Step 2 is off by default because the Sonnet 5.6 migration notes say that clearing instead of summarizing can cost several times as much. It becomes an experiment you can run in Phase 4.
+Step 2 is left out because the Sonnet 5.6 migration notes say that clearing instead of summarizing can cost several times as much, and it can only be tried with the real API.
 
 The same rule has other effects:
 
@@ -128,11 +128,11 @@ coding-agent/
       loop/        AgentLoop  ToolExecutor  LoopGuard  CancelToken
       llm/         LlmClient  AnthropicLlmClient  RetryPolicy  Usage  PriceTable
       message/     Msg  Block  History
-      context/     ContextBuilder  SystemPrompt  Reminders  Compactor
+      context/     ContextBuilder  SystemPrompt  ProjectInstructions  Reminders  Compactor  ContextReport
       config/      Config
       tools/       Tool  ToolRegistry  SchemaValidator  ReadTool  GlobTool  GrepTool  EditTool ...
       permission/  PermissionEngine  PermissionGate  Rule  RuleStore  Mode  Approver  Workspace  SecretFiles
-      session/     AgentSession  Checkpoints  SessionStore
+      session/     AgentSession  Transcript  SessionEvent  Checkpoints  SessionStore
       trace/       Tracer  Redactor
       ui/          AgentEvent  TerminalUi  TerminalChat
       protocol/    ProtocolServer
@@ -197,10 +197,10 @@ sealed interface Decision {
 interface Approver { Answer ask(ApprovalRequest request) throws InterruptedException; }
 
 // context
-interface ContextBuilder { LlmRequest build(History history); }
-interface Compactor {
-    boolean isNeeded(ContextSize size);
-    History compact(History history, CancelToken cancel);        // returns a fresh history
+class ContextBuilder { LlmRequest build(History history); }      // adds a reminder if something changed
+class Compactor {
+    boolean isNeeded(History history);
+    Outcome compact(History history, Msg.User request, String reason, CancelToken cancel);
 }
 
 // the outside world: the terminal and VS Code both just listen to events
@@ -240,7 +240,8 @@ append ONE user message holding ALL results, then loop
 
 | Information | Channel | Why |
 |---|---|---|
-| Date, mode, task list, "file changed outside the agent" | `role: "system"` message in history | File content cannot fake this role |
+| Date, mode, "file changed outside the agent" | `role: "system"` message in history | File content cannot fake this role |
+| Task list | Result of `TodoWrite`, and the new start after a summary | The model may have copied its text from a file, so it must not get the system role. The reminder only says that tasks are open |
 | Selected code, open file name | Labelled block in the user message | It is data and may contain hidden instructions |
 | `AGENT.md` | First user message | You expect the agent to follow it, but it does not outrank the system prompt |
 
@@ -278,7 +279,7 @@ Nothing has run against the real API yet. These need a live test:
 
 - That the API accepts our history with real thinking signatures.
 - Whether notes the model writes between tool calls appear as text or inside `thinking` blocks. The docs say thinking blocks, so we request `display: "summarized"`.
-- Server-side clearing through the normal endpoint. The SDK types it only in its beta classes, so it may need extra request fields (Phase 4).
+- That the API accepts a resumed history without its thinking blocks (after an update of this program).
 
 ## 7. What Phase 1 delivers
 
