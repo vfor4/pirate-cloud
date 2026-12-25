@@ -1,6 +1,6 @@
-# Protocol between the extension and the engine (draft)
+# Protocol between the extension and the engine
 
-Version 1. Built in Phase 3. The terminal mode uses the same events inside the engine, without JSON.
+Version 1. The Java side is `ProtocolServer`, the other side is `engineProcess.ts` and `agentController.ts`. The terminal mode uses the same events inside the engine, without JSON.
 
 ## Rules
 
@@ -16,7 +16,7 @@ Version 1. Built in Phase 3. The terminal mode uses the same events inside the e
 
 | Type | Fields | Meaning |
 |---|---|---|
-| `init` | `protocolVersion`, `workspace`, `mode`, `resumeSessionId?`, `ripgrepPath?` | First message |
+| `init` | `protocolVersion`, `workspace`, `mode`, `config?`, `resumeSessionId?` | First message. `config` is the path of a settings file |
 | `user_message` | `turnId`, `text`, `context?` | Start a turn. `context` holds `activeFile` and `selection` |
 | `approval_answer` | `approvalId`, `answer`, `reason?` | `answer` is `allow_once`, `allow_always` or `deny`. The model sees `reason` |
 | `cancel` | `turnId` | Stop the stream and running tools |
@@ -33,16 +33,16 @@ Version 1. Built in Phase 3. The terminal mode uses the same events inside the e
 | `thinking_delta` | `turnId`, `text` | A piece of the thinking summary |
 | `stream_reset` | `turnId`, `reason` | The attempt failed and will be retried. Discard text shown since the last completed model response |
 | `tool_started` | `turnId`, `callId`, `tool`, `title`, `input` | A tool begins, after permission was given |
-| `tool_finished` | `turnId`, `callId`, `status`, `summary`, `durationMs` | `status` is `ok`, `error`, `denied` or `cancelled`. Sent for every call, even one that never started |
+| `tool_finished` | `turnId`, `callId`, `tool`, `status`, `text`, `durationMs` | `status` is `ok`, `error`, `denied` or `cancelled`. Sent for every call, even one that never started |
 | `approval_request` | `turnId`, `approvalId`, `callId`, `tool`, `title`, `rule`, `preview`, `alwaysRule?` | The turn waits for an answer. `rule` says why it asks. `alwaysRule` is what "allow always" would store. If it is missing, do not offer that button |
 | `todo_update` | `turnId`, `items` | The task list changed |
-| `usage_update` | `turnId`, `input`, `output`, `cacheRead`, `cacheWrite`, `turnCostUsd`, `sessionCostUsd`, `contextTokens`, `contextBudget` | After each model call |
+| `usage_update` | `turnId`, `input`, `output`, `cacheRead`, `cacheWrite`, `turnCostUsd`, `sessionCostUsd`, `contextTokens?`, `contextBudget?` | After each model call |
 | `context_reduced` | `turnId`, `method`, `reason`, `tokensBefore`, `tokensAfter` | `method` is `clear` or `summarize` |
-| `trace_step` | `turnId`, `stepId`, `kind`, `title`, `durationMs`, `costUsd?` | One new line in the Inspector |
+| `trace_step` | `turnId`, `stepId`, `kind`, `title`, `durationMs`, `costUsd?`, `failed?` | One new line in the Inspector. `kind` is `model_call`, `tool_call` or `compaction` |
 | `trace_detail` | `requestId`, `stepId`, `record` | Answer to `get_trace` |
 | `command_result` | `requestId`, `ok`, `data?`, `message?` | Answer to `command` |
-| `turn_finished` | `turnId`, `reason`, `steps`, `costUsd` | Always the last event of a turn |
-| `error` | `turnId?`, `code`, `message`, `fatal` | If `fatal` is true, the engine exits next |
+| `turn_finished` | `turnId`, `reason`, `text`, `steps`, `costUsd` | Always the last event of a turn |
+| `error` | `code`, `message`, `fatal` | If `fatal` is true, the engine exits next |
 
 `turn_finished.reason` is one of: `completed`, `cancelled`, `max_steps`, `max_cost`, `repeated_call`, `output_limit`, `context_full`, `refused`, `error`.
 
@@ -60,17 +60,18 @@ Version 1. Built in Phase 3. The terminal mode uses the same events inside the e
 > {"type":"user_message","turnId":"t1","text":"Fix the failing test"}
 < {"type":"text_delta","turnId":"t1","text":"I'll look at the test first."}
 < {"type":"tool_started","turnId":"t1","callId":"c1","tool":"Read","title":"PriceTest.java","input":{"path":"src/test/java/PriceTest.java"}}
-< {"type":"tool_finished","turnId":"t1","callId":"c1","status":"ok","summary":"42 lines","durationMs":3}
+< {"type":"tool_finished","turnId":"t1","callId":"c1","tool":"Read","status":"ok","text":"...","durationMs":3}
 < {"type":"approval_request","turnId":"t1","approvalId":"a1","callId":"c2","tool":"Edit","title":"Price.java","rule":"default mode: ask before edits","preview":{"kind":"edit","path":"src/main/java/Price.java","before":"...","after":"..."}}
 > {"type":"approval_answer","approvalId":"a1","answer":"allow_once"}
 < {"type":"tool_started","turnId":"t1","callId":"c2","tool":"Edit","title":"Price.java","input":{"path":"src/main/java/Price.java"}}
-< {"type":"tool_finished","turnId":"t1","callId":"c2","status":"ok","summary":"1 replacement","durationMs":5}
+< {"type":"tool_finished","turnId":"t1","callId":"c2","tool":"Edit","status":"ok","text":"...","durationMs":5}
 < {"type":"turn_finished","turnId":"t1","reason":"completed","steps":3,"costUsd":0.021}
 ```
 
 ## Design notes
 
 - **Two threads in the engine.** One only reads stdin, the other runs the turn. With a single thread, a `cancel` or an approval could not arrive while a turn is running.
+- **The path of ripgrep** comes in the environment variable `AGENT_RG`, like in the terminal, so there is one way to set it.
 - **The engine checks the file again after approval.** You may take a minute to decide, and the file can change in that time. If it did, the edit fails as stale.
 - **Trace records are fetched on demand.** One request can be hundreds of kilobytes, so `trace_step` sends only a headline.
 - **After a crash,** the extension starts a new engine with `resumeSessionId`. A tool call without a result in the transcript gets an "interrupted" result, so the history is valid again. Until Phase 4 adds resume, it starts a new session and says so.

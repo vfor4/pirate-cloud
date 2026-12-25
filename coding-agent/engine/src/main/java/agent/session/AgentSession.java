@@ -4,6 +4,7 @@ import agent.loop.AgentLoop;
 import agent.loop.CancelToken;
 import agent.loop.TurnResult;
 import agent.message.History;
+import agent.message.Msg;
 import agent.permission.Mode;
 import agent.permission.PermissionGate;
 import agent.tools.ReadLog;
@@ -17,24 +18,47 @@ public final class AgentSession {
     /** @param historySize how long the history was before this turn */
     private record Turn(String text, int historySize) {}
 
+    private final String id;
     private final AgentLoop loop;
     private final PermissionGate permissions;
     private final Checkpoints checkpoints;
     private final ReadLog readLog;
+    private final UserMessageBuilder messageBuilder;
     private final History history = new History();
     private final List<Turn> turns = new ArrayList<>();
 
-    public AgentSession(AgentLoop loop, PermissionGate permissions, Checkpoints checkpoints, ReadLog readLog) {
+    public AgentSession(
+            String id, AgentLoop loop, PermissionGate permissions, Checkpoints checkpoints, ReadLog readLog,
+            UserMessageBuilder messageBuilder) {
+        this.id = id;
         this.loop = loop;
         this.permissions = permissions;
         this.checkpoints = checkpoints;
         this.readLog = readLog;
+        this.messageBuilder = messageBuilder;
+    }
+
+    public String id() {
+        return id;
+    }
+
+    /** Starts the conversation again from nothing. The files stay as they are. */
+    public void clear() {
+        history.cutTo(0);
+        turns.clear();
+        checkpoints.clear();
+        readLog.clear();
     }
 
     public TurnResult runTurn(String text, CancelToken cancel) {
+        return runTurn(text, null, cancel);
+    }
+
+    /** @param editor what is open in VS Code, or null */
+    public TurnResult runTurn(String text, EditorContext editor, CancelToken cancel) {
         turns.add(new Turn(text, history.messages().size()));
         checkpoints.beginTurn();
-        return loop.runTurn(history, text, cancel);
+        return loop.runTurn(history, new Msg.User(messageBuilder.build(text, editor)), cancel);
     }
 
     /** What the user asked so far. The first one is number 1 for {@link #rewind}. */

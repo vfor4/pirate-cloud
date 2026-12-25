@@ -32,6 +32,7 @@ public final class TerminalUi implements EventSink {
                 lineIsOpen = !text.endsWith("\n");
                 unfinishedTextIsVisible = true;
             }
+            case AgentEvent.ThinkingDelta thinking -> {} // VS Code shows it, the terminal stays short
             case AgentEvent.StreamReset(String reason) -> {
                 note("[" + reason + (unfinishedTextIsVisible ? " Ignore the unfinished text above.]" : "]"));
                 unfinishedTextIsVisible = false;

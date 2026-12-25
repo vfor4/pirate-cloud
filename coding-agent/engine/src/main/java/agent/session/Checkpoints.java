@@ -59,6 +59,10 @@ public final class Checkpoints {
         lastWritten.put(file, hash);
     }
 
+    synchronized void clear() {
+        turns.clear();
+    }
+
     /** Brings the files back to how they were before this turn, counted from 0. Forgets it and all later turns. */
     synchronized Restored restore(int turn) throws IOException {
         Map<Path, Original> originals = new LinkedHashMap<>();

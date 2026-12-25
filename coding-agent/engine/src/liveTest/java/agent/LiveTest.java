@@ -8,11 +8,8 @@ import agent.loop.CancelToken;
 import agent.loop.TurnEnd;
 import agent.permission.Approver;
 import agent.permission.Mode;
-import agent.permission.PermissionGate;
-import agent.permission.RulePermissionEngine;
-import agent.permission.RuleStore;
-import agent.permission.Workspace;
 import agent.session.AgentSession;
+import agent.trace.FileTracer;
 import agent.ui.TerminalUi;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,10 +72,8 @@ class LiveTest {
     }
 
     private AgentSession session(Path project, Approver approver) throws Exception {
-        var workspace = new Workspace(project);
-        var rules = new RuleStore(temp.resolve("permissions.json"), List.of());
-        var permissions = new PermissionGate(new RulePermissionEngine(), rules, approver, Mode.DEFAULT);
-        return Main.connect(Config.load(null), workspace, temp.resolve("home"), "live", permissions,
-                new TerminalUi(System.out, System.out, true));
+        return AgentFactory.open(new AgentFactory.Setup(Config.load(null), project, temp.resolve("home"),
+                Mode.DEFAULT, List.of(), approver, new TerminalUi(System.out, System.out, true),
+                FileTracer.Listener.NONE));
     }
 }

@@ -1,8 +1,8 @@
 # Mini coding agent
 
-A small coding agent, built to learn how an agent harness works. The engine is plain Java 21 with a hand-written agent loop. A VS Code extension follows in Phase 3.
+A small coding agent, built to learn how an agent harness works. The engine is plain Java 21 with a hand-written agent loop. It runs in VS Code or in the terminal.
 
-**Status: Phase 2.** The agent can read, search and change files and run commands. It asks before edits and commands.
+**Status: Phase 3.** The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step.
 
 ## Build and test
 
@@ -10,9 +10,21 @@ A small coding agent, built to learn how an agent harness works. The engine is p
 gradlew build
 ```
 
-This compiles everything and runs all tests. They use a fake API on your own computer, so they are free. You need Java 21. Tests for commands need bash (on Windows: Git Bash) and are skipped without it.
+This compiles everything and runs all tests. They use a fake API on your own computer, so they are free. You need Java 21 and Node.js 22 or newer. Tests for commands need bash (on Windows: Git Bash) and are skipped without it.
 
-## Run
+`gradlew :extension:vscodeTest` tests the extension in a real VS Code. Also free. It opens a window for a moment.
+
+## Run in VS Code
+
+1. `gradlew build`, then open the folder `extension` in VS Code and press **F5**. A second window opens.
+2. Open a project there and click the speech bubble on the left. The first message asks for your Anthropic API key and keeps it in VS Code's secret storage.
+
+- Edits open in the diff editor before they happen. Commands are shown in the chat.
+- The magnifying glass above the chat opens the **Inspector**: the exact requests and answers, tokens, cost, and why a tool was allowed.
+- `/clear` starts a new conversation, `/rewind` goes back to before a request. "Set API Key" and "Restart Engine" are in the command palette.
+- The settings are under "Coding Agent". The engine's log is in the output channel of the same name.
+
+## Run in the terminal
 
 ```
 gradlew installDist
@@ -77,6 +89,8 @@ gradlew :engine:liveTest
 
 ## More
 
-- [Plan](docs/plan.md) and [protocol draft](docs/protocol.md)
+- [Plan](docs/plan.md) and [protocol](docs/protocol.md)
 - [Phase 1: the core loop](docs/phase-1.md)
 - [Phase 2: acting safely](docs/phase-2.md)
+- [Phase 3: VS Code](docs/phase-3.md)
+- [Decisions for you to review](docs/review-later.md)

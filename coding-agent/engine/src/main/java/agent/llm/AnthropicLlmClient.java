@@ -11,6 +11,7 @@ import com.anthropic.helpers.MessageAccumulator;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.RawMessageStreamEvent;
+import com.anthropic.models.messages.ThinkingDelta;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.util.Optional;
@@ -132,6 +133,10 @@ public final class AnthropicLlmClient implements LlmClient {
                             shownText.append(delta.text());
                             listener.onText(delta.text());
                         });
+                        event.contentBlockDelta().flatMap(delta -> delta.delta().thinking())
+                                .map(ThinkingDelta::thinking)
+                                .filter(text -> !text.isEmpty()) // empty ones only say that the server is alive
+                                .ifPresent(listener::onThinking);
                         complete |= event.isMessageStop();
                     }
                     case Signal.End(Optional<Throwable> error) -> {

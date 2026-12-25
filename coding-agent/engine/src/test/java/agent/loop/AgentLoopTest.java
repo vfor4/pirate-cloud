@@ -51,7 +51,7 @@ class AgentLoopTest {
     }
 
     private TurnResult run(String text) {
-        return loop(LoopLimits.DEFAULT).runTurn(history, text, new CancelToken());
+        return loop(LoopLimits.DEFAULT).runTurn(history, Msg.User.text(text), new CancelToken());
     }
 
     private static Block.ToolUse readCall(String id, String path) {
@@ -124,7 +124,7 @@ class AgentLoopTest {
     @Test
     void stopsAtTheStepLimit() {
         llm.calls(readCall("c1", "a")).calls(readCall("c2", "b"));
-        TurnResult result = loop(new LoopLimits(2, 1.00, 3)).runTurn(history, "Go", new CancelToken());
+        TurnResult result = loop(new LoopLimits(2, 1.00, 3)).runTurn(history, Msg.User.text("Go"), new CancelToken());
         assertEquals(TurnEnd.MAX_STEPS, result.end());
         assertEquals(2, result.steps());
         nextTurnWorks();
@@ -133,7 +133,7 @@ class AgentLoopTest {
     @Test
     void stopsAtTheCostLimit() {
         llm.calls(readCall("c1", "a"));
-        TurnResult result = loop(new LoopLimits(50, 0.005, 3)).runTurn(history, "Go", new CancelToken());
+        TurnResult result = loop(new LoopLimits(50, 0.005, 3)).runTurn(history, Msg.User.text("Go"), new CancelToken());
         assertEquals(TurnEnd.MAX_COST, result.end());
         nextTurnWorks();
     }
@@ -274,7 +274,7 @@ class AgentLoopTest {
             }
             cancel.cancel();
         });
-        TurnResult result = loop(LoopLimits.DEFAULT).runTurn(history, "Go", cancel);
+        TurnResult result = loop(LoopLimits.DEFAULT).runTurn(history, Msg.User.text("Go"), cancel);
         assertEquals(TurnEnd.CANCELLED, result.end());
 
         nextTurnWorks();
@@ -303,7 +303,7 @@ class AgentLoopTest {
             cancel.cancel();
         });
         llm.calls(readCall("c1", "a"), call("c2", "Bash", Map.of("value", "sleep")));
-        TurnResult result = loop(LoopLimits.DEFAULT, bash).runTurn(history, "Go", cancel);
+        TurnResult result = loop(LoopLimits.DEFAULT, bash).runTurn(history, Msg.User.text("Go"), cancel);
         assertEquals(TurnEnd.CANCELLED, result.end());
         assertEquals(1, result.steps(), "the model must not be called again after a cancel");
         nextTurnWorks();

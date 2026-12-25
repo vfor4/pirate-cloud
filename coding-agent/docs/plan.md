@@ -134,13 +134,15 @@ coding-agent/
       permission/  PermissionEngine  PermissionGate  Rule  RuleStore  Mode  Approver  Workspace  SecretFiles
       session/     AgentSession  Checkpoints  SessionStore
       trace/       Tracer  Redactor
-      ui/          AgentEvent  TerminalUi  TerminalChat  ProtocolUi
+      ui/          AgentEvent  TerminalUi  TerminalChat
+      protocol/    ProtocolServer
       hooks/ skills/ subagent/ mcp/     Phase 6
     src/test/java/                 uses FakeLlmClient, never the network
     src/liveTest/java/             real API, runs only when asked
   extension/                       TypeScript, strict, no UI framework, no bundler
-    src/  extension.ts  engineProcess.ts  chatPanel.ts  inspectorPanel.ts  diffPreview.ts
-    media/  chat.js  inspector.js  style.css
+    src/      extension.ts  agentController.ts  engineProcess.ts  chatView.ts  inspectorPanel.ts  diffPreview.ts
+    webview/  chat.ts  inspector.ts      what runs inside the panels
+    media/    chat.html  inspector.html  style.css
   evals/                           Phase 5: tasks, hidden tests, runner
 ```
 

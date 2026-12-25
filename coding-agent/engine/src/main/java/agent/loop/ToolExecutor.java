@@ -195,7 +195,7 @@ public final class ToolExecutor {
         }
         tracer.record(new TraceEntry.ToolCall(call.id(), call.name(), call.input(), run.permission(), run.why(),
                 run.status(), text, run.millis()));
-        events.emit(new AgentEvent.ToolFinished(call.id(), call.name(), run.status(), text));
+        events.emit(new AgentEvent.ToolFinished(call.id(), call.name(), run.status(), text, run.millis()));
         return new Block.ToolResult(call.id(), text, run.status() != ToolStatus.OK);
     }
 }

@@ -40,6 +40,11 @@ public final class AgentLoop {
         }
 
         @Override
+        public void onThinking(String delta) {
+            events.emit(new AgentEvent.ThinkingDelta(delta));
+        }
+
+        @Override
         public void onRetry(String reason) {
             events.emit(new AgentEvent.StreamReset(reason));
         }
@@ -54,8 +59,8 @@ public final class AgentLoop {
     }
 
     /** Handles one user message from start to finish. */
-    public TurnResult runTurn(History history, String userText, CancelToken cancel) {
-        history.append(Msg.User.text(userText));
+    public TurnResult runTurn(History history, Msg.User request, CancelToken cancel) {
+        history.append(request);
         var guard = new LoopGuard(limits);
         int cutOffs = 0;
 

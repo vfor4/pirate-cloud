@@ -4,6 +4,9 @@ package agent.llm;
 public interface StreamListener {
     void onText(String delta);
 
+    /** A piece of the thinking summary. */
+    default void onThinking(String delta) {}
+
     /** The attempt failed and starts again from the beginning. Text received so far is void. */
     void onRetry(String reason);
 }

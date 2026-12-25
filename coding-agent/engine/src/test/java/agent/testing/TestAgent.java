@@ -12,6 +12,7 @@ import agent.permission.PermissionGate;
 import agent.permission.Workspace;
 import agent.session.AgentSession;
 import agent.session.Checkpoints;
+import agent.session.UserMessageBuilder;
 import agent.tools.BashTool;
 import agent.tools.EditTool;
 import agent.tools.FileChanges;
@@ -49,7 +50,8 @@ public final class TestAgent {
                 registry, permissions, event -> {}, new Redactor(List.of("top-secret-value")), Tracer.NONE, 30_000);
         var loop = new AgentLoop(llm, history -> new LlmRequest("system", registry.specs(), history.messages()),
                 executor, LoopLimits.DEFAULT, event -> {});
-        session = new AgentSession(loop, permissions, checkpoints, readLog);
+        session = new AgentSession("test", loop, permissions, checkpoints, readLog,
+                new UserMessageBuilder(workspace, new Redactor(List.of())));
     }
 
     public void write(String path, String text) throws IOException {

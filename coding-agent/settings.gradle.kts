@@ -1,2 +1,2 @@
 rootProject.name = "coding-agent"
-include("engine")
+include("engine", "extension")
