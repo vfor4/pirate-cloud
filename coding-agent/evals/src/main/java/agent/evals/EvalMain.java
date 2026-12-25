@@ -2,6 +2,8 @@ package agent.evals;
 
 import agent.config.Config;
 import agent.llm.PriceTable;
+import agent.tools.Container;
+import agent.tools.Processes;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +20,7 @@ public final class EvalMain {
 
     private static final String HELP = """
             Options
-              --variants a,b     default: all in evals/variants
+              --variants a,b     default: all in evals/variants, and "unattended"
               --tasks a,b        default: all in evals/tasks
               --runs <n>         how often each task runs with each variant. Default: 3
               --parallel <n>     default: 3
@@ -81,6 +83,11 @@ public final class EvalMain {
             out.println("Nothing was started. To run it, add --approve <usd>. No run starts that could go over that amount.");
             return;
         }
+        for (var variant : variants) {
+            if (variant.container() == null) continue;
+            String problem = Container.problem(Processes.find("docker").orElse(null), variant.container().image());
+            if (problem != null) throw new IllegalArgumentException(variant.name() + " needs Docker. " + problem);
+        }
         Path folder = root.resolve("results").resolve(
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
         List<RunResult> results = new EvalRunner(folder, null, approved, out).run(variants, tasks, runs, parallel);
@@ -90,17 +97,30 @@ public final class EvalMain {
         out.println("\n" + report + "\nEverything, also the traces for the Inspector, is in " + folder);
     }
 
+    /**
+     * This variant has the settings of the baseline, but works like a background task. It has no file, because the
+     * difference is not a setting.
+     */
+    static final String UNATTENDED = "unattended";
+    private static final Container.Settings CONTAINER = new Container.Settings("maven:3-eclipse-temurin-21", 2, 1024);
+
     static List<EvalRunner.Variant> variants(Path root, List<String> names) throws IOException {
         if (names == null) {
             try (var files = Files.list(root.resolve("variants"))) {
-                names = files.map(file -> file.getFileName().toString().replace(".json", "")).sorted().toList();
+                names = new ArrayList<>(
+                        files.map(file -> file.getFileName().toString().replace(".json", "")).sorted().toList());
             }
+            names.add(UNATTENDED);
         }
         List<EvalRunner.Variant> variants = new ArrayList<>();
         for (String name : names) {
+            if (name.equals(UNATTENDED)) {
+                variants.add(new EvalRunner.Variant(name, List.of(root.resolve("eval-config.json")), CONTAINER));
+                continue;
+            }
             Path file = root.resolve("variants").resolve(name + ".json");
             if (!Files.exists(file)) throw new IllegalArgumentException("No such variant: " + name);
-            variants.add(new EvalRunner.Variant(name, List.of(root.resolve("eval-config.json"), file)));
+            variants.add(new EvalRunner.Variant(name, List.of(root.resolve("eval-config.json"), file), null));
         }
         return variants;
     }

@@ -3,9 +3,14 @@ package agent.background;
 import static agent.testing.FakeLlmClient.call;
 import static org.junit.jupiter.api.Assertions.*;
 
+import agent.AgentFactory;
 import agent.background.BackgroundTask.State;
+import agent.config.Config;
 import agent.loop.CancelToken;
 import agent.message.Block;
+import agent.permission.Approver;
+import agent.permission.Mode;
+import agent.trace.FileTracer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -100,6 +105,27 @@ class TaskRunnerTest {
         task = it.runner().run(task, BackgroundSettings.load(it.home).of(it.project), new CancelToken());
         assertTrue(it.result(1).contains("a.txt") && !it.result(1).contains("add.sh"), it.result(1));
         assertTrue(it.report(task).contains("sub/b.txt") && task.note().contains("The tests pass"), task.note());
+    }
+
+    @Test
+    void afterwardsICanGoOnWithItInANormalChat() throws Exception {
+        it.llm.calls(write("w", "new.txt", "from the agent")).says("done");
+        BackgroundTask task = it.run("Go");
+        Path copy = it.store.workspace(task);
+        var asked = new java.util.ArrayList<String>();
+        var setup = new AgentFactory.Setup(Config.load(null), copy, it.home, Mode.DEFAULT, List.of(), request -> {
+            asked.add(request.tool());
+            return new Approver.Deny("no");
+        }, event -> {}, FileTracer.Listener.NONE, task.id());
+        it.llm.calls(write("w2", "other.txt", "x"), bash("b", "echo hi")).says("ok");
+        try (var chat = AgentFactory.open(setup, (model, tracer) -> it.llm)) {
+            chat.runTurn("And now?", new CancelToken());
+        }
+        assertEquals(List.of("Write", "Bash"), asked, "now everything asks again");
+        assertFalse(Files.exists(copy.resolve("other.txt")));
+        assertTrue(it.llm.requests().getLast().messages().toString().contains("from the agent"));
+        assertTrue(new agent.session.SessionStore(it.home).list(copy).stream().anyMatch(one -> one.id().equals(task.id())),
+                "/resume in that folder finds it");
     }
 
     // ---- when it does not go well ----

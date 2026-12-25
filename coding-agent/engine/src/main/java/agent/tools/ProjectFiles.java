@@ -45,6 +45,14 @@ public final class ProjectFiles {
         return new ProjectFiles(workspace, configured.or(() -> Processes.find("rg")), Processes.find("git"));
     }
 
+    /**
+     * Never asks git. For a folder where an agent works alone: it can make a repository of its own in there, and git
+     * would read that configuration on this computer.
+     */
+    public ProjectFiles withoutGit() {
+        return new ProjectFiles(workspace, ripgrep, Optional.empty());
+    }
+
     Optional<Path> ripgrep() {
         return ripgrep;
     }

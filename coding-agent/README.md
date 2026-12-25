@@ -2,7 +2,9 @@
 
 A small coding agent, built to learn how an agent harness works. The engine is plain Java 21 with a hand-written agent loop. It runs in VS Code or in the terminal.
 
-**Status: Phase 6.** The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step. Long conversations are summarized, and old sessions can be resumed. Hooks, skills, subagents and MCP servers extend it.
+**Status: Phase 7, all planned phases are written.** Nothing has run with the real Claude API yet, see [what to review](docs/review-later.md).
+
+The agent can read, search and change files and run commands. It asks before edits and commands. The Inspector shows every step. Long conversations are summarized, and old sessions can be resumed. Hooks, skills, subagents and MCP servers extend it. In the background, agents can work alone on a copy of the project.
 
 ## Build and test
 
@@ -10,7 +12,7 @@ A small coding agent, built to learn how an agent harness works. The engine is p
 gradlew build
 ```
 
-This compiles everything and runs all tests. They use a fake API on your own computer, so they are free. You need Java 21 and Node.js 22 or newer. Tests for commands need bash (on Windows: Git Bash) and are skipped without it.
+This compiles everything and runs all tests. They use a fake API on your own computer, so they are free. You need Java 21 and Node.js 22 or newer. Tests for commands need bash (on Windows: Git Bash) and are skipped without it. **Tests for background tasks need Docker** and the image `maven:3-eclipse-temurin-21`. They are skipped without them too, so look for `SKIPPED` in the output.
 
 `gradlew :extension:vscodeTest` tests the extension in a real VS Code. Also free. It opens a window for a moment.
 
@@ -50,6 +52,7 @@ engine\build\install\agent\bin\agent --workspace C:\path\to\project -p "task"   
 | `/context` | Show what fills the context |
 | `/cost` | Show tokens, cache hits and cost of the session |
 | `/mode` | Change what needs your approval |
+| `/background <task>` | Let an agent do it alone, see below |
 
 ## Tell the agent about your project
 
@@ -82,6 +85,16 @@ Set it with `--mode` or `/mode`. Rules make exceptions. **Deny wins over ask, an
 **This is not a sandbox.** The rules compare text and stop accidents, not attacks. An approved command can do everything you can do. Read a command before you approve it.
 
 To try it, copy `samples/price` somewhere, start the agent there and ask it to fix the failing test.
+
+## Background tasks
+
+```
+/background Fix the failing test in PriceTest
+```
+
+An agent works alone on a copy of your last commit. Its commands run in a Docker container without network. When it is done, you get a branch and a report. It never merges or pushes.
+
+This needs Docker. If it is not running, the task waits. In VS Code, the Tasks view shows everything. In the terminal, `agent --run-tasks` does the work. Limits, test commands and schedules are explained in [Background agents](docs/background-agents.md). **Read its section on what this does not protect against.**
 
 ## Extend it
 
@@ -129,4 +142,5 @@ Ten small tasks, judged by tests the agent cannot see, to measure which parts of
 - [Phase 4: context engineering](docs/phase-4.md)
 - [Phase 5: evals](docs/phase-5.md)
 - [Phase 6: hooks, skills, subagents and MCP](docs/phase-6.md)
+- [Phase 7: background agents](docs/background-agents.md)
 - [Decisions for you to review](docs/review-later.md)

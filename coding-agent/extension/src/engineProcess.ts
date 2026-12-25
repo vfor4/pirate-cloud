@@ -2,12 +2,14 @@ import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { FromEngine, ToEngine } from './protocol';
 
-export interface EngineOptions {
+export interface EngineOptions<Message = FromEngine> {
   java: string;
   /** The folder with the jars of the engine. */
   libDir: string;
   env: NodeJS.ProcessEnv;
-  onMessage: (message: FromEngine) => void;
+  /** What the program should do. */
+  arguments?: string[];
+  onMessage: (message: Message) => void;
   /** Log output of the engine. Never protocol messages. */
   onLog: (line: string) => void;
   /** Only called if the engine ended without dispose(). */
@@ -15,13 +17,13 @@ export interface EngineOptions {
 }
 
 /** One running engine. Knows nothing about VS Code, so it can be tested with plain Node. */
-export class EngineProcess {
+export class EngineProcess<Send = ToEngine, Message = FromEngine> {
   private readonly process: ChildProcessWithoutNullStreams;
   private ended = false;
 
-  constructor(private readonly options: EngineOptions) {
+  constructor(private readonly options: EngineOptions<Message>) {
     // The working folder is ours and not the project: a project must not be able to slip in its own files.
-    this.process = spawn(options.java, ['-cp', `${options.libDir}/*`, 'agent.Main', '--protocol'], {
+    this.process = spawn(options.java, ['-cp', `${options.libDir}/*`, 'agent.Main', ...(options.arguments ?? ['--protocol'])], {
       cwd: options.libDir,
       env: options.env,
       windowsHide: true,
@@ -34,7 +36,7 @@ export class EngineProcess {
     this.process.stdin.on('error', () => {});
   }
 
-  send(message: ToEngine): void {
+  send(message: Send): void {
     if (!this.ended) this.process.stdin.write(JSON.stringify(message) + '\n');
   }
 
@@ -54,9 +56,9 @@ export class EngineProcess {
   }
 
   private receive(line: string): void {
-    let message: FromEngine;
+    let message: Message;
     try {
-      message = JSON.parse(line) as FromEngine;
+      message = JSON.parse(line) as Message;
     } catch {
       this.options.onLog(`Not a protocol message: ${line.slice(0, 200)}`);
       return;

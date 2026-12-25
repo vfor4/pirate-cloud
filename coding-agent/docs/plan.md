@@ -130,20 +130,22 @@ coding-agent/
       message/     Msg  Block  History
       context/     ContextBuilder  SystemPrompt  ProjectInstructions  Reminders  Compactor  ContextReport
       config/      Config
-      tools/       Tool  ToolRegistry  SchemaValidator  ReadTool  GlobTool  GrepTool  EditTool ...
+      tools/       Tool  ToolRegistry  SchemaValidator  ReadTool  GlobTool  GrepTool  EditTool ...  Shell  Container
       permission/  PermissionEngine  PermissionGate  Rule  RuleStore  Mode  Approver  Workspace  SecretFiles
       session/     AgentSession  Transcript  SessionEvent  Checkpoints  SessionStore
       trace/       Tracer  Redactor
       ui/          AgentEvent  TerminalUi  TerminalChat
-      protocol/    ProtocolServer
+      protocol/    ProtocolServer  TaskServer
       hooks/       Hooks
       skills/      Skills  SkillTool
       subagent/    AgentTool
       mcp/         McpConnections  McpTool
+      background/  TaskManager  TaskRunner  TaskStore  Schedules  Git  Budget  Ledger  ProgressWatch  Report
     src/test/java/                 uses FakeLlmClient, never the network
     src/liveTest/java/             real API, runs only when asked
   extension/                       TypeScript, strict, no UI framework, no bundler
     src/      extension.ts  agentController.ts  engineProcess.ts  chatView.ts  inspectorPanel.ts  diffPreview.ts
+              taskController.ts  tasksView.ts
     webview/  chat.ts  inspector.ts      what runs inside the panels
     media/    chat.html  inspector.html  style.css
   evals/                           Java: runner, statistics, report

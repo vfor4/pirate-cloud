@@ -78,3 +78,24 @@ Version 1. The Java side is `ProtocolServer`, the other side is `engineProcess.t
 - **After a crash,** the extension starts a new engine with `resumeSessionId`. A tool call without a result in the transcript gets an "interrupted" result, so the history is valid again. If another process has the session open, `init` fails with a fatal `error`.
 - **`compact` runs like a turn**, because it calls the model. `cancel` with its `requestId` stops it.
 - **`resume` only returns the list of sessions.** To open one, the extension starts a new engine with `resumeSessionId`. So an engine has exactly one session, from start to end.
+
+# Background tasks
+
+The extension starts a second engine with `--tasks-protocol`. The Java side is `TaskServer`, the other side is `taskController.ts`. It is a process of its own, so a new chat does not disturb running tasks. The rules at the top also hold here, but there is no `init`.
+
+| To the engine | Fields | Meaning |
+|---|---|---|
+| `add_task` | `requestId`, `project`, `text` | Put a task into the queue |
+| `cancel_task` | `requestId`, `id` | Stop it. Its work so far is kept |
+| `discard_task` | `requestId`, `id`, `confirmed` | Delete branch and working copy. Without `confirmed`, the answer has `needsConfirmation` and says what would be lost |
+| `get_steps` | `requestId`, `id` | All steps for the Inspector, in the form of `trace_step` |
+| `get_step` | `requestId`, `id`, `stepId` | The full record of one step |
+
+| From the engine | Fields | Meaning |
+|---|---|---|
+| `tasks` | `active`, `problem`, `tasks` | The whole list, sent when something changed. `active` says whether this engine does the work. Another window may have the lock |
+| `task_result` | `requestId`, `ok`, `data?`, `message?`, `needsConfirmation?` | Answer to each request |
+
+Each entry of `tasks` has `id`, `project`, `text`, `state`, `note`, `costUsd`, `branch` and `schedule`, and the paths `workspace`, `report` and `diff` if they exist. `state` is `queued`, `running`, `needs_review`, `failed` or `cancelled`.
+
+**When stdin closes,** the engine stops, and running tasks stay marked as running. The next engine goes on with them.

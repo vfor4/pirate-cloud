@@ -1,6 +1,6 @@
 # Background agents: report and plan
 
-The report about the existing code that you asked for in section 2, written before any code for background agents.
+The report about the existing code that you asked for in section 2, written before any code for background agents. What was built is in [Background agents](background-agents.md).
 
 ## 1. Can several sessions run at once?
 

@@ -23,6 +23,8 @@ export interface Host {
   toChat(message: ToChat): void;
   toInspector(step: TraceStep): void;
   clearInspector(): void;
+  /** Puts a background task into the queue. Returns what to tell the user. */
+  addBackgroundTask(text: string): Promise<string>;
   /** The index of the chosen line. */
   pick(lines: string[], question: string): Promise<number | undefined>;
 }
@@ -120,6 +122,11 @@ export class AgentController {
     if (name === 'mode') {
       if (argument === 'default' || argument === 'acceptEdits' || argument === 'plan') this.setMode(argument);
       return this.notice(`Mode: ${this.mode}`);
+    }
+    if (name === 'background') {
+      this.show({ type: 'user', text: line });
+      const task = line.slice('/background'.length).trim();
+      return this.host.addBackgroundTask(task).then(text => this.notice(text), (error: Error) => this.notice(error.message, 'error'));
     }
     if (!(await this.ensureEngine())) return;
     this.show({ type: 'user', text: line });

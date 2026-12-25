@@ -7,6 +7,7 @@
   "private": true,
   "engines": { "vscode": "^1.100.0" },
   "main": "./out/src/extension.js",
+  "activationEvents": ["onStartupFinished"],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
@@ -18,18 +19,43 @@
     "viewsContainers": {
       "activitybar": [{ "id": "codingAgent", "title": "Coding Agent", "icon": "media/icon.svg" }]
     },
+    "viewsWelcome": [
+      {
+        "view": "codingAgent.tasks",
+        "contents": "An agent can work alone on a copy of your project and leave a branch for you to review.\n[New Background Task](command:codingAgent.newTask)"
+      }
+    ],
     "views": {
-      "codingAgent": [{ "id": "codingAgent.chat", "name": "Chat", "type": "webview" }]
+      "codingAgent": [
+        { "id": "codingAgent.chat", "name": "Chat", "type": "webview" },
+        { "id": "codingAgent.tasks", "name": "Tasks" }
+      ]
     },
     "commands": [
       { "command": "codingAgent.setApiKey", "title": "Set API Key", "category": "Coding Agent" },
       { "command": "codingAgent.openInspector", "title": "Open Inspector", "category": "Coding Agent", "icon": "$(search)" },
       { "command": "codingAgent.stop", "title": "Stop", "category": "Coding Agent" },
-      { "command": "codingAgent.restart", "title": "Restart Engine", "category": "Coding Agent" }
+      { "command": "codingAgent.restart", "title": "Restart Engine", "category": "Coding Agent" },
+      { "command": "codingAgent.newTask", "title": "New Background Task", "category": "Coding Agent", "icon": "$(add)" },
+      { "command": "codingAgent.taskReport", "title": "Open Task Report", "category": "Coding Agent", "icon": "$(note)" },
+      { "command": "codingAgent.taskDiff", "title": "Open Task Changes", "category": "Coding Agent", "icon": "$(diff)" },
+      { "command": "codingAgent.taskInspector", "title": "Open Task in Inspector", "category": "Coding Agent", "icon": "$(search)" },
+      { "command": "codingAgent.taskCancel", "title": "Cancel Task", "category": "Coding Agent", "icon": "$(debug-stop)" },
+      { "command": "codingAgent.taskContinue", "title": "Continue Task Yourself", "category": "Coding Agent" },
+      { "command": "codingAgent.taskDiscard", "title": "Discard Task...", "category": "Coding Agent" }
     ],
     "menus": {
       "view/title": [
-        { "command": "codingAgent.openInspector", "when": "view == codingAgent.chat", "group": "navigation" }
+        { "command": "codingAgent.openInspector", "when": "view == codingAgent.chat", "group": "navigation" },
+        { "command": "codingAgent.newTask", "when": "view == codingAgent.tasks", "group": "navigation" }
+      ],
+      "view/item/context": [
+        { "command": "codingAgent.taskDiff", "when": "view == codingAgent.tasks && viewItem =~ /diff/", "group": "inline@1" },
+        { "command": "codingAgent.taskReport", "when": "view == codingAgent.tasks && viewItem =~ /report/", "group": "inline@2" },
+        { "command": "codingAgent.taskInspector", "when": "view == codingAgent.tasks", "group": "inline@3" },
+        { "command": "codingAgent.taskCancel", "when": "view == codingAgent.tasks && viewItem =~ /open/", "group": "inline@4" },
+        { "command": "codingAgent.taskContinue", "when": "view == codingAgent.tasks && viewItem =~ /over.*copy/", "group": "1_work" },
+        { "command": "codingAgent.taskDiscard", "when": "view == codingAgent.tasks && viewItem =~ /over.*copy/", "group": "2_delete" }
       ]
     },
     "configuration": {

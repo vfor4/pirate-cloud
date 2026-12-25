@@ -175,7 +175,8 @@ public final class AgentFactory {
         var skills = Skills.load(workspace, home, redactor);
         var instructions = new ProjectInstructions(workspace, redactor, skills);
 
-        ProjectFiles files = ProjectFiles.detect(workspace);
+        ProjectFiles detected = ProjectFiles.detect(workspace);
+        ProjectFiles files = unattended == null ? detected : detected.withoutGit();
         var readLog = new ReadLog();
         var checkpoints = new Checkpoints(workspace, sessionFolder, transcript);
         var changes = new FileChanges(workspace, readLog, checkpoints);

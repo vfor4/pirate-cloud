@@ -1,12 +1,15 @@
 package agent.evals;
 
+import agent.tools.Container;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -34,10 +37,12 @@ public record EvalTask(String name, String text, Path folder) {
         return tasks;
     }
 
-    /** What the agent is asked. */
-    public String prompt() {
-        return text + "\n\nYou can run the tests with exactly this command: bash test.sh. Other commands are not "
-                + "allowed. Nobody is there to answer questions.";
+    /** What the agent is asked. In a container, all commands are allowed. */
+    public String prompt(boolean inContainer) {
+        return text + (inContainer
+                ? "\n\nYou can run the tests with this command: bash test.sh."
+                : "\n\nYou can run the tests with exactly this command: bash test.sh. Other commands are not allowed.")
+                + " Nobody is there to answer questions.";
     }
 
     public void copyProject(Path target) throws IOException {
@@ -46,8 +51,7 @@ public record EvalTask(String name, String text, Path folder) {
 
     /** Runs the hidden test on a copy of what the agent left behind. The agent's own test.sh plays no role. */
     public Verdict judge(Path project, Path work) throws IOException, InterruptedException {
-        copy(project, work);
-        copy(folder.resolve("hidden"), work); // last, so that nothing can replace the hidden test
+        prepare(project, work);
         List<String> sources;
         try (var files = Files.list(work)) {
             sources = files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".java")).toList();
@@ -56,6 +60,19 @@ public record EvalTask(String name, String text, Path folder) {
         compile.addAll(sources);
         Verdict compiled = run(work, compile);
         return compiled.passed() ? run(work, List.of(tool("java"), "-cp", "judged", TEST_CLASS)) : compiled;
+    }
+
+    /** The same test, but the code of the agent never runs on this computer. */
+    public Verdict judge(Path project, Path work, Container container) throws IOException, InterruptedException {
+        prepare(project, work);
+        var result = container.run("javac -encoding UTF-8 -d judged *.java && java -cp judged " + TEST_CLASS, work,
+                Duration.ofSeconds(TIMEOUT_SECONDS));
+        return new Verdict(result.exitCode() == 0, result.timedOut() ? result.output() + "\n(too slow)" : result.output());
+    }
+
+    private void prepare(Path project, Path work) throws IOException {
+        copy(project, work);
+        copy(folder.resolve("hidden"), work); // last, so that nothing can replace the hidden test
     }
 
     private static Verdict run(Path folder, List<String> command) throws IOException, InterruptedException {
@@ -77,7 +94,7 @@ public record EvalTask(String name, String text, Path folder) {
 
     static void copy(Path from, Path to) throws IOException {
         try (var files = Files.walk(from)) {
-            files.filter(Files::isRegularFile).forEach(file -> {
+            files.filter(file -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)).forEach(file -> {
                 Path relative = from.relativize(file);
                 if (relative.startsWith("out") || relative.toString().contains(File.separator + ".git" + File.separator)) {
                     return;

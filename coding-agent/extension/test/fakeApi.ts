@@ -37,10 +37,12 @@ function events(block: Block): unknown[] {
 }
 
 export async function startFakeApi(): Promise<{ url: string; close: () => void }> {
-  let call = 0;
   const server = createServer((request, response) => {
-    request.resume().on('end', () => {
-      const block = SCRIPT[call++] ?? { type: 'text', text: 'Nothing more to do.' };
+    let body = '';
+    request.setEncoding('utf8').on('data', data => (body += data)).on('end', () => {
+      // The place in the script comes from the conversation, so a background task can play it too.
+      const { messages } = JSON.parse(body) as { messages: { role: string }[] };
+      const block = SCRIPT[messages.filter(message => message.role === 'assistant').length] ?? { type: 'text', text: 'Nothing more to do.' };
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       for (const event of events(block)) response.write(`event: ${(event as { type: string }).type}\ndata: ${JSON.stringify(event)}\n\n`);
       response.end();

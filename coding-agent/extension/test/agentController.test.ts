@@ -36,6 +36,7 @@ class Setup {
     toChat: message => this.chat.push(message),
     toInspector: () => {},
     clearInspector: () => {},
+    addBackgroundTask: async text => `queued: ${text}`,
     pick: async () => 0,
   } satisfies Host);
 
@@ -131,4 +132,11 @@ test('a panel that was closed gets its content again', async () => {
   setup.chat.length = 0;
   await setup.controller.handle({ type: 'loaded' });
   assert.deepEqual(setup.chat.map(message => message.type), ['reset', 'user', 'text_delta', 'state']);
+});
+
+test('/background keeps the whole text and needs no chat engine', async () => {
+  const setup = new Setup();
+  await setup.controller.handle({ type: 'send', text: '/background Fix the  bug in A.java' });
+  assert.equal(setup.starts, 0);
+  assert.deepEqual(setup.chat.at(-1), { type: 'notice', text: 'queued: Fix the  bug in A.java', level: 'info' });
 });

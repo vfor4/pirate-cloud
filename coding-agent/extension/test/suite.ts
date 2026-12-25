@@ -1,6 +1,6 @@
 // Runs inside VS Code. Does the Phase 2 task through the same doors the chat panel uses.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { TestApi } from '../src/extension';
@@ -9,7 +9,7 @@ import type { ToChat } from '../src/uiMessages';
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension<TestApi>('local.mini-coding-agent');
   assert.ok(extension, 'the extension is not installed');
-  const { controller, onChatMessage, setApiKey } = await extension.activate();
+  const { controller, tasks, onChatMessage, setApiKey } = await extension.activate();
   const file = join(vscode.workspace.workspaceFolders![0]!.uri.fsPath, 'Price.java');
   const messages: ToChat[] = [];
   let diffTab: vscode.Tab | undefined;
@@ -61,4 +61,29 @@ export async function run(): Promise<void> {
 
   await controller.handle({ type: 'send', text: '/rewind 1' });
   assert.ok(readFileSync(file, 'utf8').includes('quantity > BULK'));
+
+  if (!process.env['AGENT_TEST_DOCKER']) return;
+  // The same job in the background, while this folder stays as it is.
+  await controller.handle({ type: 'send', text: '/background Fix the failing test' });
+  const task = await until(() => tasks.tasks.find(one => one.state !== 'queued' && one.state !== 'running'),
+    () => JSON.stringify([tasks.tasks, tasks.problem]));
+  assert.equal(task.state, 'needs_review', task.note);
+  assert.match(readFileSync(task.report!, 'utf8'), /The tests pass/);
+  assert.match(readFileSync(task.diff!, 'utf8'), /\+.*quantity >= BULK/);
+  assert.ok(readFileSync(file, 'utf8').includes('quantity > BULK'), 'my own copy must not change');
+  assert.equal((await tasks.steps(task.id)).length, 9);
+  await vscode.commands.executeCommand('codingAgent.taskReport', task);
+  await vscode.commands.executeCommand('codingAgent.taskDiff', task);
+  await vscode.commands.executeCommand('codingAgent.taskInspector', task);
+  await assert.rejects(tasks.cancel(task), /already over/);
+  assert.ok(existsSync(task.workspace!));
+}
+
+async function until<T>(look: () => T | undefined, state: () => string): Promise<T> {
+  for (let i = 0; i < 400; i++) {
+    const found = look();
+    if (found) return found;
+    await new Promise(done => setTimeout(done, 200));
+  }
+  throw new Error(`Timeout: ${state()}`);
 }

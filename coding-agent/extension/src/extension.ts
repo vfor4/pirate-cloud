@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import * as vscode from 'vscode';
 import { AgentController } from './agentController';
@@ -6,7 +7,9 @@ import { ChatView } from './chatView';
 import { DiffPreview } from './diffPreview';
 import { EngineProcess } from './engineProcess';
 import { InspectorPanel } from './inspectorPanel';
-import type { EditorContext, Mode } from './protocol';
+import type { EditorContext, FromTasks, Mode, ToTasks } from './protocol';
+import { TaskController } from './taskController';
+import { TasksView } from './tasksView';
 import type { ToChat } from './uiMessages';
 
 const API_KEY = 'anthropicApiKey';
@@ -14,6 +17,7 @@ const API_KEY = 'anthropicApiKey';
 /** For the test that runs inside VS Code. */
 export interface TestApi {
   controller: AgentController;
+  tasks: TaskController;
   onChatMessage: vscode.Event<ToChat>;
   setApiKey(key: string): Thenable<void>;
 }
@@ -28,6 +32,13 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
   const chatMessages = new vscode.EventEmitter<ToChat>();
   const diffs = new DiffPreview();
 
+  const program = (key: string) => ({
+    java: findJava(settings().get<string>('javaPath')),
+    libDir: join(context.extensionPath, 'engine', 'lib'),
+    env: { ...process.env, ANTHROPIC_API_KEY: key, AGENT_RG: process.env['AGENT_RG'] ?? findRipgrep() },
+    onLog: (line: string) => log.appendLine(line),
+  });
+
   const controller: AgentController = new AgentController({
     workspace: folder.uri.fsPath,
     startMode: settings().get<Mode>('mode', 'default'),
@@ -35,13 +46,14 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
     startEngine: async handlers => {
       const key = (await context.secrets.get(API_KEY)) ?? (await askForApiKey(context));
       if (!key) return undefined;
-      return new EngineProcess({
-        ...handlers,
-        java: findJava(settings().get<string>('javaPath')),
-        libDir: join(context.extensionPath, 'engine', 'lib'),
-        env: { ...process.env, ANTHROPIC_API_KEY: key, AGENT_RG: process.env['AGENT_RG'] ?? findRipgrep() },
-        onLog: line => log.appendLine(line),
-      });
+      return new EngineProcess({ ...handlers, ...program(key) });
+    },
+    addBackgroundTask: async text => {
+      // It would be missing in the copy, and that is easier to understand now than later in the report.
+      if (vscode.workspace.textDocuments.some(document => document.isDirty)) {
+        return `${await tasks.add(text)} Your unsaved changes are not in it.`;
+      }
+      return tasks.add(text);
     },
     prepareTurn: async () => {
       await vscode.workspace.saveAll(false);
@@ -67,18 +79,42 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
     detail: stepId => controller.traceDetail(stepId),
   });
 
+  const tasks: TaskController = new TaskController({
+    workspace: folder.uri.fsPath,
+    startEngine: async handlers => {
+      // No question here: this also runs by itself when VS Code starts.
+      const key = await context.secrets.get(API_KEY);
+      if (!key) return undefined;
+      const configFile = settings().get<string>('configFile');
+      return new EngineProcess<ToTasks, FromTasks>({
+        ...handlers, ...program(key),
+        arguments: ['--tasks-protocol', ...(configFile ? ['--config', configFile] : [])],
+      });
+    },
+    changed: () => tasksView.refresh(),
+    ended: task => void tasksView.ended(task),
+    confirm: question => tasksView.confirm(question),
+  });
+  const tasksView = new TasksView(context.extensionUri, tasks);
+  // Schedules only run while this engine runs. But whoever never used background tasks should not pay with memory.
+  const home = join(homedir(), '.coding-agent');
+  if (existsSync(join(home, 'background.json')) || existsSync(join(home, 'background'))) void tasks.start();
+
   context.subscriptions.push(
+    tasksView.register(), { dispose: () => tasks.dispose() },
     log, chatMessages, diffs.register(), { dispose: () => controller.dispose() },
     vscode.window.registerWebviewViewProvider('codingAgent.chat', chat, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand('codingAgent.openInspector', () => inspector.open()),
     vscode.commands.registerCommand('codingAgent.stop', () => controller.handle({ type: 'stop' })),
     vscode.commands.registerCommand('codingAgent.restart', () => controller.restart()),
     vscode.commands.registerCommand('codingAgent.setApiKey', async () => {
-      if (await askForApiKey(context)) controller.restart(); // a running engine only knows the old key
+      if (!(await askForApiKey(context))) return;
+      controller.restart(); // a running engine only knows the old key
+      await tasks.restart();
     }),
   );
   return context.extensionMode === vscode.ExtensionMode.Test
-    ? { controller, onChatMessage: chatMessages.event, setApiKey: key => context.secrets.store(API_KEY, key) }
+    ? { controller, tasks, onChatMessage: chatMessages.event, setApiKey: key => context.secrets.store(API_KEY, key) }
     : undefined;
 }
 

@@ -70,6 +70,36 @@ export interface UsageUpdate {
   contextBudget?: number;
 }
 
+/** One background task, see docs/background-agents.md. */
+export interface BackgroundTask {
+  id: string;
+  project: string;
+  text: string;
+  state: 'queued' | 'running' | 'needs_review' | 'failed' | 'cancelled';
+  /** What it waits for, or how it ended. */
+  note: string;
+  costUsd: number;
+  branch: string;
+  schedule: string | null;
+  /** Paths. Missing if there is nothing to open. */
+  workspace?: string;
+  report?: string;
+  diff?: string;
+}
+
+/** To the engine that runs background tasks, a process of its own. */
+export type ToTasks = { requestId?: string } & (
+  | { type: 'add_task'; project: string; text: string }
+  | { type: 'cancel_task'; id: string }
+  | { type: 'discard_task'; id: string; confirmed: boolean }
+  | { type: 'get_steps'; id: string }
+  | { type: 'get_step'; id: string; stepId: number }
+);
+
+export type FromTasks =
+  | { type: 'tasks'; active: boolean; problem: string; tasks: BackgroundTask[] }
+  | { type: 'task_result'; requestId: string; ok: boolean; data?: unknown; message?: string; needsConfirmation?: boolean };
+
 export type FromEngine =
   | { type: 'ready'; protocolVersion: number; sessionId: string; model: string; mode: Mode; resumed?: boolean; lines?: ChatLine[] }
   | { type: 'notice'; turnId: string; text: string }
