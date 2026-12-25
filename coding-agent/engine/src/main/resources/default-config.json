@@ -1,0 +1,21 @@
+{
+  "models": {"main": "claude-sonnet-5-6", "small": "claude-haiku-5-5"},
+  "effort": "medium",
+  "maxOutputTokens": 64000,
+  "idleTimeoutSeconds": 180,
+  "totalTimeoutMinutes": 20,
+  "limits": {"maxSteps": 50, "maxCostUsd": 2.00, "maxSameCall": 3},
+  "maxToolResultChars": 30000,
+  "prices": {
+    "claude-sonnet-5-6": [
+      {"maxPromptTokens": 1000000, "input": 2.00, "cacheWrite": 2.50, "cacheRead": 0.10, "output": 10.00}
+    ],
+    "claude-opus-5-6": [
+      {"maxPromptTokens": 1000000, "input": 4.00, "cacheWrite": 5.00, "cacheRead": 0.20, "output": 20.00}
+    ],
+    "claude-haiku-5-5": [
+      {"maxPromptTokens": 100000, "input": 0.10, "cacheWrite": 0.125, "cacheRead": 0.01, "output": 0.50},
+      {"maxPromptTokens": 1000000, "input": 0.50, "cacheWrite": 0.625, "cacheRead": 0.05, "output": 2.50}
+    ]
+  }
+}
