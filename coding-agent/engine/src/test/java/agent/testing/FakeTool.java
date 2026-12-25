@@ -2,6 +2,8 @@ package agent.testing;
 
 import agent.loop.CancelToken;
 import agent.tools.Access;
+import agent.tools.Preview;
+import agent.tools.Proposal;
 import agent.tools.Tool;
 import agent.tools.ToolOutcome;
 import agent.tools.ToolSpec;
@@ -44,6 +46,12 @@ public final class FakeTool implements Tool {
     @Override
     public Access access() {
         return access;
+    }
+
+    @Override
+    public Proposal propose(JsonNode input) {
+        String value = input.get("value").asText();
+        return new Proposal(value, value, new Preview.Other(value));
     }
 
     @Override

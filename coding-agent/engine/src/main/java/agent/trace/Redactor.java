@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  */
 public final class Redactor {
 
-    private static final String MARK = "[REDACTED]";
+    public static final String MARK = "[REDACTED]";
 
     private static final List<Pattern> KNOWN_FORMATS = List.of(
             Pattern.compile("sk-ant-[A-Za-z0-9_-]{16,}"),

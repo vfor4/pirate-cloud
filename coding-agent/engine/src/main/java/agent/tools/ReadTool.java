@@ -7,6 +7,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 
 public final class ReadTool implements Tool {
 
@@ -29,9 +30,11 @@ public final class ReadTool implements Tool {
               "limit": {"type": "integer", "description": "How many lines to read. Default: 1000"}}}""");
 
     private final Workspace workspace;
+    private final ReadLog readLog;
 
-    public ReadTool(Workspace workspace) {
+    public ReadTool(Workspace workspace, ReadLog readLog) {
         this.workspace = workspace;
+        this.readLog = readLog;
     }
 
     @Override
@@ -42,6 +45,12 @@ public final class ReadTool implements Tool {
     @Override
     public Access access() {
         return Access.READ;
+    }
+
+    @Override
+    public Proposal propose(JsonNode input) throws IOException {
+        String name = workspace.display(workspace.resolveReadable(input.get("path").asText()));
+        return Proposal.reading(name, name);
     }
 
     @Override
@@ -58,10 +67,11 @@ public final class ReadTool implements Tool {
         }
 
         var text = new StringBuilder();
+        MessageDigest digest = TextFiles.newDigest();
         int lineNumber = 0;
         int lastShown = 0;
         boolean full = false;
-        try (BufferedReader reader = TextFiles.openIfText(file)) {
+        try (BufferedReader reader = TextFiles.openIfText(file, digest)) {
             if (reader == null) {
                 return ToolOutcome.error(name + " is a binary file (" + Files.size(file) + " bytes). It cannot be "
                         + "shown as text.");
@@ -75,6 +85,7 @@ public final class ReadTool implements Tool {
                 full = lastShown - offset + 1 >= limit || text.length() >= MAX_CHARS;
             }
         }
+        readLog.sawLines(file, TextFiles.hash(digest), offset, lastShown, lineNumber);
         if (lineNumber == 0) return ToolOutcome.ok("(" + name + " is empty)");
         if (lastShown == 0) {
             return ToolOutcome.error(name + " has only " + lineNumber + " lines, so offset " + offset

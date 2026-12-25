@@ -3,6 +3,7 @@ package agent.tools;
 import agent.loop.CancelToken;
 import agent.permission.Workspace;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -42,6 +43,12 @@ public final class GlobTool implements Tool {
     @Override
     public Access access() {
         return Access.READ;
+    }
+
+    @Override
+    public Proposal propose(JsonNode input) throws IOException {
+        String folder = workspace.display(workspace.resolve(input.path("path").asText(".")));
+        return Proposal.reading(folder, input.get("pattern").asText() + " in " + folder);
     }
 
     @Override

@@ -34,7 +34,7 @@ Version 1. Built in Phase 3. The terminal mode uses the same events inside the e
 | `stream_reset` | `turnId`, `reason` | The attempt failed and will be retried. Discard text shown since the last completed model response |
 | `tool_started` | `turnId`, `callId`, `tool`, `title`, `input` | A tool begins, after permission was given |
 | `tool_finished` | `turnId`, `callId`, `status`, `summary`, `durationMs` | `status` is `ok`, `error`, `denied` or `cancelled`. Sent for every call, even one that never started |
-| `approval_request` | `turnId`, `approvalId`, `callId`, `tool`, `title`, `rule`, `preview` | The turn waits for an answer. `rule` says why it asks |
+| `approval_request` | `turnId`, `approvalId`, `callId`, `tool`, `title`, `rule`, `preview`, `alwaysRule?` | The turn waits for an answer. `rule` says why it asks. `alwaysRule` is what "allow always" would store. If it is missing, do not offer that button |
 | `todo_update` | `turnId`, `items` | The task list changed |
 | `usage_update` | `turnId`, `input`, `output`, `cacheRead`, `cacheWrite`, `turnCostUsd`, `sessionCostUsd`, `contextTokens`, `contextBudget` | After each model call |
 | `context_reduced` | `turnId`, `method`, `reason`, `tokensBefore`, `tokensAfter` | `method` is `clear` or `summarize` |
@@ -48,7 +48,7 @@ Version 1. Built in Phase 3. The terminal mode uses the same events inside the e
 
 `approval_request.preview` is one of:
 
-- `{"kind": "edit", "path": "...", "before": "...", "after": "..."}`, shown in the VS Code diff editor
+- `{"kind": "edit", "path": "...", "before": "...", "after": "..."}`, shown in the VS Code diff editor. `before` is null for a new file
 - `{"kind": "command", "command": "...", "cwd": "..."}`
 - `{"kind": "other", "text": "..."}`
 

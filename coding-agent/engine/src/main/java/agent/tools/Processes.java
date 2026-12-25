@@ -45,12 +45,16 @@ final class Processes {
         return Optional.empty();
     }
 
+    /** Programs started by the agent have no business knowing the key. */
+    static void removeApiKey(ProcessBuilder builder) {
+        builder.environment().keySet().removeIf(name -> name.toUpperCase(Locale.ROOT).startsWith("ANTHROPIC_"));
+    }
+
     /** @param stdin text for the program. Anything from the model goes here: Java cannot quote it safely on Windows. */
     static Result run(List<String> command, String stdin, Path folder, Duration timeout, int maxBytes)
             throws IOException, InterruptedException {
         var builder = new ProcessBuilder(command).directory(folder.toFile());
-        // Programs started by the agent have no business knowing the API key.
-        builder.environment().keySet().removeIf(name -> name.toUpperCase(Locale.ROOT).startsWith("ANTHROPIC_"));
+        removeApiKey(builder);
         Process process = builder.start();
         try {
             // Both streams must be read at the same time. If one pipe fills up, the program hangs.

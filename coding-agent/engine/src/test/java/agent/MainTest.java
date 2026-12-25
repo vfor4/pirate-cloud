@@ -2,12 +2,18 @@ package agent;
 
 import static agent.testing.FakeApi.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import agent.testing.FakeApi;
+import agent.tools.Shell;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -56,7 +62,55 @@ class MainTest {
         builder.environment().put("ANTHROPIC_CONFIG_DIR", temp.resolve("no-login").toString());
         if (apiKey != null) builder.environment().put("ANTHROPIC_API_KEY", apiKey);
         builder.environment().put("ANTHROPIC_BASE_URL", api.url());
+        // The sample project needs java and javac.
+        String pathName = builder.environment().keySet().stream()
+                .filter(name -> name.equalsIgnoreCase("PATH")).findFirst().orElse("PATH");
+        builder.environment().merge(pathName, Path.of(System.getProperty("java.home"), "bin").toString(),
+                (old, java) -> java + File.pathSeparator + old);
         return builder.start();
+    }
+
+    /** Reads the output in the background, so that a test can wait for a question before it answers. */
+    private static final class Conversation {
+        private final Process process;
+        private final StringBuffer out = new StringBuffer();
+        private final StringBuffer err = new StringBuffer();
+        private int position;
+
+        Conversation(Process process) {
+            this.process = process;
+            collect(process.getInputStream(), out);
+            collect(process.getErrorStream(), err);
+        }
+
+        private static void collect(InputStream stream, StringBuffer target) {
+            Thread.ofPlatform().daemon().start(() -> {
+                try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                    for (int c; (c = reader.read()) >= 0; ) target.append((char) c);
+                } catch (IOException ignored) {
+                    // the process ended
+                }
+            });
+        }
+
+        /** Waits for text that comes after everything we waited for before. Returns what was printed until then. */
+        String waitFor(String text) throws InterruptedException {
+            for (int i = 0; i < 400; i++) {
+                int at = out.indexOf(text, position);
+                if (at >= 0) {
+                    String seen = out.substring(position, at);
+                    position = at + text.length();
+                    return seen;
+                }
+                Thread.sleep(50);
+            }
+            return fail("'" + text + "' did not come. Output:\n" + out + "\nErrors:\n" + err);
+        }
+
+        void type(String line) throws IOException {
+            process.getOutputStream().write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            process.getOutputStream().flush();
+        }
     }
 
     private static Output finish(Process process, String input) throws Exception {
@@ -69,11 +123,11 @@ class MainTest {
         return new Output(process.exitValue(), out, err.join());
     }
 
-    private static String readAll(java.io.InputStream stream) {
+    private static String readAll(InputStream stream) {
         try {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r", "");
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -148,6 +202,69 @@ class MainTest {
         assertTrue(api.requests.get(1).toString().contains("interrupted your answer"));
     }
 
+    private static String[] calls(String id, String tool, Map<String, ?> input) {
+        return stream(START, toolUse(0, id, tool, input), end("tool_use"), STOP);
+    }
+
+    @Test
+    void fixesAFailingTestAfterAsking() throws Exception {
+        assumeTrue(Shell.findBash().isPresent(), "no bash here");
+        try (var files = Files.list(Path.of("../samples/price"))) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                Files.copy(file, project.resolve(file.getFileName()));
+            }
+        }
+        var test = Map.of("command", "bash test.sh");
+        api.streams(calls("c1", "Bash", test))
+                .streams(calls("c2", "Read", Map.of("path", "Price.java")))
+                .streams(calls("c3", "Edit", Map.of("path", "Price.java",
+                        "oldText", "quantity > BULK_QUANTITY", "newText", "quantity >= BULK_QUANTITY")))
+                .streams(calls("c4", "Bash", test))
+                .streams(answer("Fixed."));
+
+        var chat = new Conversation(start("test-key-123456"));
+        chat.waitFor("> ");
+        chat.type("Fix the failing test");
+        assertTrue(chat.waitFor("Allow?").contains("bash test.sh"));
+        chat.waitFor("stop: ");
+        chat.type("sure"); // not one of the answers, so it must ask again
+        chat.waitFor("stop: ");
+        chat.type("a");
+        String question = chat.waitFor("Allow?");
+        assertTrue(question.contains("- ") && question.contains("+         if (quantity >= BULK_QUANTITY) {"), question);
+        chat.waitFor("stop: ");
+        chat.type("y");
+        chat.waitFor("Fixed."); // the second test run did not ask again, because of "a"
+
+        assertTrue(resultOf(1).contains("FAILED: 10 pieces get the discount"), resultOf(1));
+        assertEquals("All tests passed", resultOf(4));
+        assertTrue(Files.readString(project.resolve("Price.java")).contains("quantity >= BULK_QUANTITY"));
+
+        chat.waitFor("> ");
+        chat.type("/rewind 1");
+        chat.waitFor("Files restored: [Price.java]");
+        assertTrue(Files.readString(project.resolve("Price.java")).contains("quantity > BULK_QUANTITY"));
+        chat.type("/exit");
+        assertTrue(chat.process.waitFor(10, TimeUnit.SECONDS));
+    }
+
+    private String resultOf(int request) {
+        JsonNode messages = api.requests.get(request).path("messages");
+        return messages.get(messages.size() - 1).at("/content/0/content").asText();
+    }
+
+    @Test
+    void oneShotOnlyDoesWhatWasAllowedAtTheStart() throws Exception {
+        api.streams(calls("c1", "Write", Map.of("path", "a.txt", "content", "a")))
+                .streams(calls("c2", "Write", Map.of("path", "docs/b.txt", "content", "b")))
+                .streams(answer("Done."));
+        Output output = finish(start("test-key-123456", "--allow", "Edit(docs/**)", "-p", "Write"), "");
+        assertEquals(0, output.exitCode(), output.err());
+        assertFalse(Files.exists(project.resolve("a.txt")));
+        assertTrue(Files.exists(project.resolve("docs/b.txt")), output.err());
+        assertTrue(output.err().contains("denied"), output.err());
+    }
+
     @Test
     void explainsWhatIsMissing() throws Exception {
         api.fails(401, "authentication_error", "x-api-key header is required");
@@ -156,5 +273,6 @@ class MainTest {
         assertTrue(noKey.err().contains("ANTHROPIC_API_KEY"), noKey.err());
         assertEquals(1, api.requests.size(), "a wrong key is no reason to try again");
         assertEquals(2, finish(start("k", "--wrong"), "").exitCode());
+        assertEquals(2, finish(start("k", "--mode", "yolo"), "").exitCode());
     }
 }

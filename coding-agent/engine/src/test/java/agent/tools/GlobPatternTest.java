@@ -23,6 +23,11 @@ class GlobPatternTest {
             A?.java             | AB.java          | true
             a+b.txt             | a+b.txt          | true
             a.txt               | abtxt            | false
+            ./a.txt             | a.txt            | true
+            ./a.txt             | sub/a.txt        | false
+            **/.git/**          | .git/hooks/x     | true
+            **/.git/**          | sub/.git/config  | true
+            **/.git/**          | src/a.gitx       | false
             """)
     void matches(String pattern, String path, boolean expected) {
         assertEquals(expected, new GlobPattern(pattern).matches(path));

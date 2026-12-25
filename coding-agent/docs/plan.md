@@ -1,6 +1,6 @@
 # Phase 0: Plan
 
-Status: approved on 2026-12-25. Checked against the documentation on 2026-12-25. Updated after Phase 1 to match the code.
+Status: approved on 2026-12-25. Checked against the documentation on 2026-12-25. Updated after Phase 2 to match the code.
 
 **The idea in one picture.** The model is a very good colleague who can only write notes. It cannot open a file or run a test. It writes "please read Foo.java", and the harness does it, decides whether it is allowed, and writes back what happened. Everything in this project is about handling those notes reliably.
 
@@ -69,7 +69,7 @@ Redaction matches the API key itself and common key formats. It cannot catch eve
 | Topic | Brief | Plan |
 |---|---|---|
 | Prompt caching | Phase 4 | On from Phase 1. It is a few lines, and testing without it costs more. Phase 4 measures and explains it |
-| Transcript | Phase 4 | Writing starts in Phase 2, because checkpoints need message ids. Resume stays in Phase 4 |
+| Transcript | Phase 4 | Phase 4, as in the brief. The first plan started it in Phase 2, but checkpoints only need the number of the request |
 | Read-only tools in parallel | All of them | In groups that keep the order. For `Read, Edit, Read`, the last `Read` must see the edit |
 | 150-line `AgentLoop` | One class | Possible only if `ToolExecutor` (running and pairing calls) and `LoopGuard` (limits) are separate |
 | `-p` mode | Not specified | Nobody is there to approve, so "ask" becomes "deny", unless a rule given at startup allows it |
@@ -131,10 +131,10 @@ coding-agent/
       context/     ContextBuilder  SystemPrompt  Reminders  Compactor
       config/      Config
       tools/       Tool  ToolRegistry  SchemaValidator  ReadTool  GlobTool  GrepTool  EditTool ...
-      permission/  PermissionEngine  Rule  Mode  Workspace  SecretFiles
-      session/     SessionStore  Checkpoints
+      permission/  PermissionEngine  PermissionGate  Rule  RuleStore  Mode  Approver  Workspace  SecretFiles
+      session/     AgentSession  Checkpoints  SessionStore
       trace/       Tracer  Redactor
-      ui/          AgentEvent  TerminalUi  ProtocolUi
+      ui/          AgentEvent  TerminalUi  TerminalChat  ProtocolUi
       hooks/ skills/ subagent/ mcp/     Phase 6
     src/test/java/                 uses FakeLlmClient, never the network
     src/liveTest/java/             real API, runs only when asked
@@ -179,19 +179,20 @@ record LlmResponse(Msg.Assistant message, StopReason stop, String stopDetail, Us
 interface Tool {
     ToolSpec spec();                          // name, description, input schema
     Access access();                          // READ, EDIT or EXECUTE
+    Proposal propose(JsonNode input) throws Exception;   // what would happen: path or command, and a preview
     ToolOutcome run(JsonNode input, CancelToken cancel) throws Exception;
 }
 
 // permission: a pure function, so it is easy to test
 interface PermissionEngine {
-    Decision check(ToolCall call, Mode mode);
+    Decision check(PermissionQuery query, Mode mode, List<Rule> rules);
 }
 sealed interface Decision {
-    record Allow(String rule) implements Decision {}
-    record Ask(String rule) implements Decision {}
-    record Deny(String rule, String reason) implements Decision {}
+    record Allow(String why) implements Decision {}
+    record Ask(String why, boolean fromRule) implements Decision {}
+    record Deny(String why) implements Decision {}
 }
-interface Approver { Approval ask(ApprovalRequest request, CancelToken cancel); }
+interface Approver { Answer ask(ApprovalRequest request) throws InterruptedException; }
 
 // context
 interface ContextBuilder { LlmRequest build(History history); }
@@ -221,7 +222,7 @@ append the assistant message (raw)
 stop reason? -- end_turn -------> done
    | tool_use
 [ToolExecutor]  for each call:
-   validate input -> PermissionEngine -> maybe Approver -> run -> cap and redact
+   validate input -> propose -> PermissionEngine -> maybe Approver -> run -> redact and cap
    |
 append ONE user message holding ALL results, then loop
 ```
@@ -248,7 +249,7 @@ A system message must directly follow a user message. `ContextBuilder` enforces 
 | Risk | What we do |
 |---|---|
 | **Cancel before the first byte.** The SDK's synchronous call blocks until the response starts, so there is no stream to close yet | Use the SDK's async client, where cancelling the future aborts the request. First thing to prove in Phase 1, against a fake local server |
-| **Killing process trees on Windows.** Git Bash can start processes that Java does not see as children | `ProcessHandle.descendants()` plus `taskkill /T /F`. The test starts a grandchild process and checks that it is dead |
+| **Killing process trees on Windows.** Git Bash can start processes that Java does not see as children | Confirmed: killing only what Java sees left processes alive in 3 of 5 trials. Each command now gets its own process group. On a stop, Git Bash lists the Windows ids of that group, and Java kills them with their children. Tests check that nothing keeps running |
 | **The wrong `bash`.** On your PC, `System32\bash.exe` is WSL, with different paths and tools | Look for Git Bash at its install path, never take `bash` from PATH, and allow a config override. The tool description tells the model which shell it has |
 | **`rg` is not installed on your PC** as a normal program | The extension passes the path of the copy inside VS Code. That location is not documented and may move, so the Java fallback has to be good |
 | **`.gitignore` rules are complex** | Order: ripgrep, then `git ls-files`, then a simple Java walk that only skips well-known folders. We document the difference |
@@ -268,6 +269,8 @@ Proven in Phase 1 with the real SDK against a fake local server:
 - Thinking blocks and signatures are sent back exactly as they came, including empty blocks.
 - An error in the middle of a stream, or a stream that ends too early, is retried.
 - Without an API key, the SDK does not complain. It sends the request, and the API answers with 401.
+
+Proven in Phase 2: stopping a command on Windows, by time limit and by cancel, also stops nested shells and Windows programs started by Windows programs.
 
 Nothing has run against the real API yet. These need a live test:
 

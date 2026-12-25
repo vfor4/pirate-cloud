@@ -4,10 +4,15 @@ import static agent.testing.FakeLlmClient.call;
 import static org.junit.jupiter.api.Assertions.*;
 
 import agent.message.Block;
+import agent.permission.Approver;
+import agent.permission.Decision;
+import agent.permission.PermissionGate;
 import agent.testing.FakeTool;
+import agent.testing.Permissions;
 import agent.tools.Access;
 import agent.tools.Tool;
 import agent.tools.ToolRegistry;
+import agent.tools.ToolStatus;
 import agent.trace.Redactor;
 import agent.trace.TraceEntry;
 import agent.ui.AgentEvent;
@@ -31,7 +36,11 @@ class ToolExecutorTest {
     private final CancelToken cancel = new CancelToken();
 
     private ToolExecutor executor(Tool... tools) {
-        return new ToolExecutor(new ToolRegistry(List.of(tools)), events::add,
+        return executor(Permissions.allowAll(), tools);
+    }
+
+    private ToolExecutor executor(PermissionGate permissions, Tool... tools) {
+        return new ToolExecutor(new ToolRegistry(List.of(tools)), permissions, events::add,
                 new Redactor(List.of("my-secret-key")), trace::add, 1_000);
     }
 
@@ -142,6 +151,46 @@ class ToolExecutorTest {
         assertFalse(events.toString().contains("my-secret-key"));
         assertFalse(trace.toString().contains("my-secret-key"));
         assertEquals(1, trace.size());
+    }
+
+    @Test
+    void aDeniedCallDoesNotRunAndTheReasonReachesTheModelAndTheTrace() {
+        var bash = new FakeTool("Bash", Access.EXECUTE, value -> "ran");
+        var gate = Permissions.gate((query, mode, rules) -> new Decision.Ask("default mode", false),
+                request -> new Approver.Deny("use the other script"));
+        var result = executor(gate, bash).runAll(List.of(use("c1", "Bash", "x")), cancel).getFirst();
+        assertTrue(result.isError());
+        assertTrue(result.text().contains("use the other script"), result.text());
+        assertEquals(0, bash.runs());
+        var entry = (TraceEntry.ToolCall) trace.getFirst();
+        assertEquals("denied by the user", entry.permission());
+        assertEquals("default mode", entry.why());
+        assertEquals(ToolStatus.DENIED, entry.status());
+        assertTrue(events.stream().noneMatch(AgentEvent.ToolStarted.class::isInstance));
+    }
+
+    @Test
+    void ifThePermissionCheckCrashesNothingRuns() {
+        var bash = new FakeTool("Bash", Access.EXECUTE, value -> "ran");
+        var gate = Permissions.gate((query, mode, rules) -> {
+            throw new IllegalStateException("bug");
+        }, Approver.NOBODY);
+        assertTrue(executor(gate, bash).runAll(List.of(use("c1", "Bash", "x")), cancel).getFirst().isError());
+        assertEquals(0, bash.runs());
+    }
+
+    @Test
+    void cancelWhileTheUserIsAsked() {
+        var bash = new FakeTool("Bash", Access.EXECUTE, value -> "ran");
+        var gate = Permissions.gate((query, mode, rules) -> new Decision.Ask("default mode", false), request -> {
+            cancel.cancel();
+            Thread.sleep(60_000);
+            return new Approver.AllowOnce();
+        });
+        var results = executor(gate, bash).runAll(List.of(use("c1", "Bash", "x"), use("c2", "Bash", "y")), cancel);
+        assertEquals(List.of("Cancelled by the user.", "Cancelled by the user."),
+                results.stream().map(Block.ToolResult::text).toList());
+        assertEquals(0, bash.runs());
     }
 
     @Test

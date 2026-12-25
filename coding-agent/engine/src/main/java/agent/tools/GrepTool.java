@@ -63,6 +63,12 @@ public final class GrepTool implements Tool {
     }
 
     @Override
+    public Proposal propose(JsonNode input) throws IOException {
+        String target = workspace.display(workspace.resolveReadable(input.path("path").asText(".")));
+        return Proposal.reading(target, input.get("pattern").asText() + " in " + target);
+    }
+
+    @Override
     public ToolOutcome run(JsonNode input, CancelToken cancel) throws Exception {
         String regex = input.get("pattern").asText();
         boolean ignoreCase = input.path("ignoreCase").asBoolean(false);
@@ -141,7 +147,7 @@ public final class GrepTool implements Tool {
         for (Path file : candidates) {
             if (System.nanoTime() > deadline) throw tooSlow();
             if (!isWanted.test(file) || Files.size(file) > MAX_FILE_BYTES) continue;
-            try (BufferedReader reader = TextFiles.openIfText(file)) {
+            try (BufferedReader reader = TextFiles.openIfText(file, null)) {
                 if (reader == null) continue;
                 int number = 0;
                 for (String line; (line = reader.readLine()) != null; ) {

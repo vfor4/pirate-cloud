@@ -10,6 +10,7 @@ import agent.message.History;
 import agent.message.Msg;
 import agent.testing.FakeLlmClient;
 import agent.testing.FakeTool;
+import agent.testing.Permissions;
 import agent.tools.Access;
 import agent.tools.ToolRegistry;
 import agent.trace.Redactor;
@@ -44,7 +45,7 @@ class AgentLoopTest {
         return new AgentLoop(
                 llm,
                 h -> new LlmRequest("system prompt", registry.specs(), h.messages()),
-                new ToolExecutor(registry, events::add, new Redactor(List.of()), Tracer.NONE, 10_000),
+                new ToolExecutor(registry, Permissions.allowAll(), events::add, new Redactor(List.of()), Tracer.NONE, 10_000),
                 limits,
                 events::add);
     }

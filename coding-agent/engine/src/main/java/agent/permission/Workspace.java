@@ -1,5 +1,6 @@
 package agent.permission;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -8,6 +9,8 @@ import java.nio.file.Path;
 
 /** The one folder the file tools may touch. Every path from the model passes through here. */
 public final class Workspace {
+
+    private static final boolean WINDOWS = File.separatorChar == '\\';
 
     private final Path root;
 
@@ -26,7 +29,10 @@ public final class Workspace {
         return relative.isEmpty() ? "." : relative;
     }
 
-    /** Turns a path from the model into a real one, or explains why it is not allowed. */
+    /**
+     * Turns a path from the model into the real one, or explains why it is not allowed. All links are followed, so
+     * the result has one single name. Otherwise a permission rule could be avoided by using another name.
+     */
     public Path resolve(String path) throws AccessRefusedException {
         Path target;
         try {
@@ -35,35 +41,49 @@ public final class Workspace {
             throw new AccessRefusedException("'" + path + "' is not a valid path: " + e.getReason());
         }
         // Compare the text first. Only looking at a path like \\server\share would already contact that server.
-        if (!target.startsWith(root) || !contains(target)) {
+        Path real = target.startsWith(root) ? follow(target) : null;
+        if (real == null || !real.startsWith(root)) {
             throw new AccessRefusedException("'" + path + "' is outside the workspace. Only files inside " + root
                     + " are allowed.");
         }
-        return target;
-    }
-
-    /** Like {@link #resolve}, and also refuses files that usually hold secrets. */
-    public Path resolveReadable(String path) throws AccessRefusedException {
-        Path target = resolve(path);
-        if (isSecret(target)) {
-            throw new AccessRefusedException("'" + path + "' looks like a file with secrets, so reading it is not "
-                    + "allowed. Ask the user if you need something from it.");
+        for (Path part : root.relativize(real)) {
+            // Windows drops the dot when it creates the file, so ".vscode." would become ".vscode" behind our back.
+            if (WINDOWS && part.toString().endsWith(".")) {
+                throw new AccessRefusedException("'" + path + "' has a name that ends with a dot.");
+            }
         }
-        return target;
+        return real;
     }
 
-    /** True if the path stays inside the workspace after following all links. */
-    public boolean contains(Path path) {
+    /** The real path. For a file that does not exist yet, that of its nearest folder plus the rest. Null if unclear. */
+    private static Path follow(Path path) {
         try {
             Path existing = path;
             while (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
                 existing = existing.getParent();
-                if (existing == null) return false;
+                if (existing == null) return null;
             }
-            return existing.toRealPath().startsWith(root);
+            return existing.toRealPath().resolve(existing.relativize(path)).normalize();
         } catch (IOException | SecurityException e) {
-            return false; // for example a link to nowhere
+            return null; // for example a link to nowhere
         }
+    }
+
+    /** Like {@link #resolve}, and also refuses files that usually hold secrets. */
+    public Path resolveReadable(String path) throws AccessRefusedException {
+        Path real = resolve(path);
+        // Also check the name that was asked for: .env may be a link to a file with a harmless name.
+        if (isSecret(real) || isSecret(root.resolve(path).normalize())) {
+            throw new AccessRefusedException("'" + path + "' looks like a file with secrets, so you cannot read or "
+                    + "change it. Ask the user if you need something from it.");
+        }
+        return real;
+    }
+
+    /** True if the path stays inside the workspace after following all links. */
+    public boolean contains(Path path) {
+        Path real = follow(path);
+        return real != null && real.startsWith(root);
     }
 
     /**
@@ -79,13 +99,7 @@ public final class Workspace {
         }
     }
 
-    /** Checks the name and the real target, so that a link called notes.txt cannot lead to .env. */
-    public boolean isSecret(Path path) {
-        if (SecretFiles.isSecret(root.relativize(path))) return true;
-        try {
-            return Files.exists(path) && SecretFiles.isSecret(root.relativize(path.toRealPath()));
-        } catch (IOException | IllegalArgumentException e) {
-            return true;
-        }
+    private boolean isSecret(Path path) {
+        return SecretFiles.isSecret(root.relativize(path));
     }
 }

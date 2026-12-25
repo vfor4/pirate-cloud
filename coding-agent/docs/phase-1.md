@@ -57,4 +57,4 @@ Free, no API key needed. The API demands a result for every tool call. See what 
 - **Failed and cancelled model calls are not counted in the cost.** The API reports the final usage at the end of an answer, so for these the harness does not know it. The real bill can be a little higher.
 - Without ripgrep and git, the agent only skips well-known build folders and does not read `.gitignore`.
 - `Grep` uses the regular expressions of ripgrep or of Java. Rare features, such as lookahead, work only in Java.
-- Hidden instructions in files are only handled by the system prompt so far. In this phase the agent can only read, so they cannot change anything. The real protection and its test come with `PermissionEngine` in Phase 2.
+- Hidden instructions in files are only handled by the system prompt so far. In this phase the agent can only read, so they cannot change anything. The real protection and its test came with `PermissionEngine` in [Phase 2](phase-2.md).

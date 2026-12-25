@@ -51,6 +51,16 @@ class WorkspaceTest {
         assertThrows(AccessRefusedException.class, () -> workspace.resolve("link/new.txt"));
     }
 
+    @Test
+    void aFileHasOnlyOneName() throws Exception {
+        linkFolder(workspace.root().resolve("link"), Files.createDirectories(workspace.root().resolve("real")));
+        assertEquals("real/new.txt", workspace.display(workspace.resolve("link/new.txt")));
+        if (File.separatorChar == '\\') {
+            assertEquals("real/new.txt", workspace.display(workspace.resolve("REAL/new.txt")));
+            assertThrows(AccessRefusedException.class, () -> workspace.resolve(".vscode./tasks.json"));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {".env", ".ENV", "config/.env.production", "server.pem", "id_rsa", ".aws/config",
             ".ssh/known_hosts", "credentials.json", "app.jks", "prod.env"})

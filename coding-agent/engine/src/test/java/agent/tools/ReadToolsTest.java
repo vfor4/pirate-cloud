@@ -77,7 +77,7 @@ class ReadToolsTest {
     }
 
     private ToolOutcome read(Map<String, ?> input) throws Exception {
-        return run(new ReadTool(workspace), input);
+        return run(new ReadTool(workspace, new ReadLog()), input);
     }
 
     // ---- Read ----

@@ -1,11 +1,15 @@
 package agent.loop;
 
 import agent.message.Block;
+import agent.permission.AccessRefusedException;
+import agent.permission.PermissionGate;
 import agent.tools.Access;
+import agent.tools.Proposal;
 import agent.tools.SchemaValidator;
 import agent.tools.Tool;
 import agent.tools.ToolOutcome;
 import agent.tools.ToolRegistry;
+import agent.tools.ToolStatus;
 import agent.trace.Redactor;
 import agent.trace.TraceEntry;
 import agent.trace.Tracer;
@@ -30,21 +34,33 @@ import java.util.concurrent.TimeUnit;
 public final class ToolExecutor {
 
     /** How long a cancelled tool may take to clean up before we stop waiting for it. */
-    private static final int CLEANUP_SECONDS = 2;
+    private static final int CLEANUP_SECONDS = 5;
 
-    private record Run(ToolOutcome outcome, long millis) {}
+    /** What happened to one call. {@code permission} and {@code why} are empty if it never came to that check. */
+    private record Run(ToolStatus status, String text, String permission, String why, long millis) {
+        static Run failed(ToolStatus status, String text) {
+            return new Run(status, text, "", "", 0);
+        }
+    }
 
-    private static final Run CANCELLED = new Run(ToolOutcome.error("Cancelled by the user."), 0);
+    private static final Run CANCELLED = Run.failed(ToolStatus.CANCELLED, "Cancelled by the user.");
 
     private final ToolRegistry registry;
+    private final PermissionGate permissions;
     private final EventSink events;
     private final Redactor redactor;
     private final Tracer tracer;
     private final int maxResultChars;
 
     public ToolExecutor(
-            ToolRegistry registry, EventSink events, Redactor redactor, Tracer tracer, int maxResultChars) {
+            ToolRegistry registry,
+            PermissionGate permissions,
+            EventSink events,
+            Redactor redactor,
+            Tracer tracer,
+            int maxResultChars) {
         this.registry = registry;
+        this.permissions = permissions;
         this.events = events;
         this.redactor = redactor;
         this.tracer = tracer;
@@ -71,7 +87,7 @@ public final class ToolExecutor {
 
     /** Answers every call with the same error, without running anything. */
     public List<Block.ToolResult> skipAll(List<Block.ToolUse> calls, String reason) {
-        return calls.stream().map(call -> toResult(call, new Run(ToolOutcome.error(reason), 0))).toList();
+        return calls.stream().map(call -> toResult(call, Run.failed(ToolStatus.ERROR, reason))).toList();
     }
 
     private boolean isRead(Block.ToolUse call) {
@@ -97,28 +113,52 @@ public final class ToolExecutor {
         return results;
     }
 
+    /** The steps are in this order on purpose. In particular, there is no way to {@code run} around the permission. */
     private Run runOne(Block.ToolUse call, CancelToken cancel) {
         Tool tool = registry.find(call.name()).orElse(null);
         if (tool == null) {
-            return new Run(ToolOutcome.error(
-                    "There is no tool named '" + call.name() + "'. Available tools: " + registry.names() + "."), 0);
+            return Run.failed(ToolStatus.ERROR,
+                    "There is no tool named '" + call.name() + "'. Available tools: " + registry.names() + ".");
         }
         List<String> problems = SchemaValidator.check(tool.spec().inputSchema(), call.input());
         if (!problems.isEmpty()) {
-            return new Run(ToolOutcome.error("Invalid input, the tool did not run. " + String.join(" ", problems)), 0);
+            return Run.failed(ToolStatus.ERROR,
+                    "Invalid input, the tool did not run. " + String.join(" ", problems));
         }
         if (cancel.isCancelled()) return CANCELLED;
 
-        events.emit(new AgentEvent.ToolStarted(call.id(), call.name(), call.input()));
+        Proposal proposal;
+        PermissionGate.Verdict verdict;
+        try {
+            proposal = tool.propose(call.input());
+            verdict = permissions.check(call.id(), call.name(), tool.access(), proposal);
+        } catch (AccessRefusedException e) {
+            return new Run(ToolStatus.DENIED, e.getMessage(), "denied", "workspace and secret files", 0);
+        } catch (InterruptedException e) {
+            return CANCELLED;
+        } catch (Exception e) {
+            return Run.failed(ToolStatus.ERROR, describe(e));
+        }
+        if (!verdict.allowed()) {
+            return new Run(ToolStatus.DENIED, verdict.message(), verdict.decision(), verdict.why(), 0);
+        }
+        if (cancel.isCancelled()) return CANCELLED;
+
+        events.emit(new AgentEvent.ToolStarted(call.id(), call.name(), proposal.title(), call.input()));
         long start = System.nanoTime();
         ToolOutcome outcome;
         try {
             outcome = Objects.requireNonNull(tool.run(call.input(), cancel), "The tool returned nothing");
         } catch (Exception e) {
-            // The model reads this and can correct itself. A plain message helps it more than a stack trace.
-            outcome = ToolOutcome.error(e.getMessage() == null ? e.toString() : e.getMessage());
+            outcome = ToolOutcome.error(describe(e));
         }
-        return new Run(outcome, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        return new Run(outcome.isError() ? ToolStatus.ERROR : ToolStatus.OK, outcome.text(), verdict.decision(),
+                verdict.why(), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+    }
+
+    /** The model reads this and can correct itself. A plain message helps it more than a stack trace. */
+    private static String describe(Exception e) {
+        return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 
     private static Run waitFor(Future<Run> future) {
@@ -130,7 +170,7 @@ public final class ToolExecutor {
             Thread.currentThread().interrupt();
             return CANCELLED;
         } catch (ExecutionException e) { // an Error, such as StackOverflowError from a wild regular expression
-            return new Run(ToolOutcome.error("The tool crashed: " + e.getCause()), 0);
+            return Run.failed(ToolStatus.ERROR, "The tool crashed: " + e.getCause());
         }
     }
 
@@ -147,15 +187,15 @@ public final class ToolExecutor {
      * later, because a message that was already sent must not change.
      */
     private Block.ToolResult toResult(Block.ToolUse call, Run run) {
-        String text = redactor.redact(run.outcome().text());
+        String text = redactor.redact(run.text());
         if (text.isBlank()) text = "(no output)"; // the API rejects an empty error result
         if (text.length() > maxResultChars) {
             text = text.substring(0, maxResultChars) + "\n[Output was cut: this is the start, " + maxResultChars
                     + " of " + text.length() + " characters. Ask for a smaller part to see the rest.]";
         }
-        boolean isError = run.outcome().isError();
-        tracer.record(new TraceEntry.ToolCall(call.id(), call.name(), call.input(), text, isError, run.millis()));
-        events.emit(new AgentEvent.ToolFinished(call.id(), call.name(), text, isError));
-        return new Block.ToolResult(call.id(), text, isError);
+        tracer.record(new TraceEntry.ToolCall(call.id(), call.name(), call.input(), run.permission(), run.why(),
+                run.status(), text, run.millis()));
+        events.emit(new AgentEvent.ToolFinished(call.id(), call.name(), run.status(), text));
+        return new Block.ToolResult(call.id(), text, run.status() != ToolStatus.OK);
     }
 }

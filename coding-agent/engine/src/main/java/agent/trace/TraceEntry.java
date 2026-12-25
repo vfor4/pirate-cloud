@@ -1,5 +1,6 @@
 package agent.trace;
 
+import agent.tools.ToolStatus;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -18,7 +19,14 @@ public sealed interface TraceEntry {
             int attempt, JsonNode request, JsonNode response, String error, double costUsd, long millis)
             implements TraceEntry {}
 
+    /**
+     * @param permission what was decided, for example "allowed once by the user". Empty if it never came to that.
+     * @param why the rule or mode behind the decision
+     * @param millis without the time the user needed to answer
+     */
     @JsonTypeName("tool_call")
-    record ToolCall(String callId, String tool, JsonNode input, String result, boolean isError, long millis)
+    record ToolCall(
+            String callId, String tool, JsonNode input, String permission, String why, ToolStatus status,
+            String result, long millis)
             implements TraceEntry {}
 }

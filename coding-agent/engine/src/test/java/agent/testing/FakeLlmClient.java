@@ -37,6 +37,7 @@ public final class FakeLlmClient implements LlmClient {
     private final Deque<Step> script = new ArrayDeque<>();
     private final List<LlmRequest> requests = new ArrayList<>();
     private StopReason lastStop;
+    private boolean wasRewound;
 
     // ---- writing the script ----
 
@@ -101,17 +102,23 @@ public final class FakeLlmClient implements LlmClient {
     @Override
     public LlmResponse stream(LlmRequest request, StreamListener listener, CancelToken cancel) {
         HistoryRules.check(request.messages(), lastStop == StopReason.PAUSE_TURN);
-        if (!requests.isEmpty()) {
+        if (!requests.isEmpty() && !wasRewound) {
             List<Msg> before = requests.getLast().messages();
             List<Msg> now = request.messages();
             assertEquals(before, now.subList(0, Math.min(before.size(), now.size())), "An old message was changed");
         }
+        wasRewound = false;
         requests.add(request);
         Step step = script.poll();
         if (step == null) throw new AssertionError("The loop called the model more often than the test expected");
         LlmResponse response = step.play(listener, cancel);
         lastStop = response.stop();
         return response;
+    }
+
+    /** Tell the fake that the end of the history was cut off on purpose. */
+    public void rewound() {
+        wasRewound = true;
     }
 
     public List<LlmRequest> requests() {

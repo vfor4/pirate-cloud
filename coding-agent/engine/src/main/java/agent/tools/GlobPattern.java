@@ -7,23 +7,27 @@ import java.util.regex.PatternSyntaxException;
  * File patterns that behave the same on every system. Java's own matcher does not find {@code src/A.java} with
  * {@code src/**}{@code /A.java}, which surprises both people and models.
  */
-final class GlobPattern {
+public final class GlobPattern {
 
     private final Pattern regex;
     private final boolean nameOnly;
 
-    GlobPattern(String glob) {
+    public GlobPattern(String glob) {
+        this(glob, false);
+    }
+
+    public GlobPattern(String glob, boolean ignoreCase) {
         String clean = glob.replace('\\', '/').replaceFirst("^(\\./|/)+", "");
-        this.nameOnly = !clean.contains("/");
+        this.nameOnly = !glob.replace('\\', '/').contains("/");
         try {
-            this.regex = Pattern.compile(toRegex(clean));
+            this.regex = Pattern.compile(toRegex(clean), ignoreCase ? Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE : 0);
         } catch (PatternSyntaxException e) {
             throw new IllegalArgumentException("'" + glob + "' is not a valid file pattern. Example: src/**/*.java");
         }
     }
 
     /** @param path relative, with forward slashes. A pattern without a slash matches the file name in any folder. */
-    boolean matches(String path) {
+    public boolean matches(String path) {
         return regex.matcher(nameOnly ? path.substring(path.lastIndexOf('/') + 1) : path).matches();
     }
 

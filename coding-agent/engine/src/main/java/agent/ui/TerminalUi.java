@@ -1,8 +1,10 @@
 package agent.ui;
 
 import agent.llm.Usage;
-import com.fasterxml.jackson.databind.JsonNode;
+import agent.tools.ToolStatus;
 import java.io.PrintStream;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Shows events as text. The answer goes to {@code out}, everything about the work goes to {@code info}. */
 public final class TerminalUi implements EventSink {
@@ -34,9 +36,12 @@ public final class TerminalUi implements EventSink {
                 note("[" + reason + (unfinishedTextIsVisible ? " Ignore the unfinished text above.]" : "]"));
                 unfinishedTextIsVisible = false;
             }
-            case AgentEvent.ToolStarted started -> note("  > " + started.tool() + " " + brief(started.input()));
+            case AgentEvent.ToolStarted started -> note("  > " + started.tool() + " " + firstLine(started.title()));
             case AgentEvent.ToolFinished finished -> {
-                if (finished.isError()) note("  ! " + finished.tool() + ": " + firstLine(finished.text()));
+                if (finished.status() != ToolStatus.OK) {
+                    String status = finished.status().name().toLowerCase(Locale.ROOT);
+                    note("  ! " + finished.tool() + " " + status + ": " + firstLine(finished.text()));
+                }
             }
             case AgentEvent.ModelCallFinished(Usage usage) -> {
                 note("  [in %d, cache read %d, cache write %d, out %d, $%.4f]".formatted(usage.input(),
@@ -53,16 +58,22 @@ public final class TerminalUi implements EventSink {
         return text.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", "");
     }
 
+    /**
+     * For text the user approves. Shows invisible characters as codes instead of dropping them: some of them can
+     * make a command look different from what it does.
+     */
+    static String visible(String text) {
+        return Pattern.compile("[\\p{Cntrl}\\p{Cf}&&[^\\n\\t]]")
+                .matcher(text.replace("\r\n", "\n"))
+                .replaceAll(match -> "<U+%04X>".formatted(match.group().codePointAt(0)));
+    }
+
     private void note(String text) {
         if (lineIsOpen) out.println();
         lineIsOpen = false;
         out.flush();
         info.println(clean(text));
         info.flush();
-    }
-
-    private static String brief(JsonNode input) {
-        return firstLine(input.toString());
     }
 
     private static String firstLine(String text) {
