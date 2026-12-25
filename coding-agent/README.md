@@ -135,6 +135,7 @@ Ten small tasks, judged by tests the agent cannot see, to measure which parts of
 
 ## More
 
+- [CLAUDE.md](CLAUDE.md): rules for working on this project with Claude Code
 - [Plan](docs/plan.md) and [protocol](docs/protocol.md)
 - [Phase 1: the core loop](docs/phase-1.md)
 - [Phase 2: acting safely](docs/phase-2.md)
