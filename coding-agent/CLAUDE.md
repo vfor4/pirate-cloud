@@ -35,6 +35,7 @@ gradlew :evals:run                                 only shows what an eval would
 - Comments say why, not what. Few dependencies: ask before you add one.
 - A changed protocol message: Java, `extension/src/protocol.ts` and `docs/protocol.md` belong together.
 - Changed behaviour: update the README and the matching file in `docs/`.
+- Changed `AgentLoop`, `ToolExecutor`, `ContextBuilder`, `Compactor`, the permission check, the prices or the trace: record the animation again with `node docs/animation/record.mjs`, and check that its texts still fit.
 - A changed prompt, tool description or model: tests cannot show whether the agent got worse. Suggest a small eval.
 - A new model needs its price in `default-config.json`. The cost limits depend on it. Check the current Claude docs, do not guess.
 - Never say that something works without running it. Commit only after a green build. Never commit traces, transcripts or eval results.

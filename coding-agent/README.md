@@ -135,6 +135,7 @@ Ten small tasks, judged by tests the agent cannot see, to measure which parts of
 
 ## More
 
+- **[How the agent works, as an animation](docs/animation/index.html)** (the loop, the permission check, why the conversation only grows, and the summary): download or clone, then open the file in a browser. Best start if you want to understand the code
 - [CLAUDE.md](CLAUDE.md): rules for working on this project with Claude Code
 - [Plan](docs/plan.md) and [protocol](docs/protocol.md)
 - [Phase 1: the core loop](docs/phase-1.md)
