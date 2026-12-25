@@ -11,7 +11,6 @@ import agent.permission.Mode;
 import agent.session.AgentSession;
 import agent.session.EditorContext;
 import agent.session.SessionStore;
-import agent.tools.ToolStatus;
 import agent.trace.FileTracer;
 import agent.trace.TraceEntry;
 import agent.ui.AgentEvent;
@@ -284,26 +283,8 @@ public final class ProtocolServer implements EventSink, Approver {
         }
     }
 
-    /** Only a headline. A full record can be very large, so the Inspector asks for it when it is opened. */
     private void traced(int number, TraceEntry entry) {
-        ObjectNode message = forTurn("trace_step", running == null ? "" : running.turnId()).put("stepId", number);
-        switch (entry) {
-            case TraceEntry.ModelCall call -> {
-                message.put("kind", "model_call").put("durationMs", call.millis()).put("costUsd", call.costUsd());
-                message.put("title", call.error() != null
-                        ? "failed, attempt " + call.attempt()
-                        : call.response().path("stop_reason").asText());
-                message.put("failed", call.error() != null);
-            }
-            case TraceEntry.ToolCall call -> message.put("kind", "tool_call").put("durationMs", call.millis())
-                    .put("title", call.tool() + (call.permission().isEmpty() ? "" : ", " + call.permission()))
-                    .put("failed", call.status() != ToolStatus.OK);
-            case TraceEntry.Compaction compaction -> message.put("kind", "compaction")
-                    .put("durationMs", compaction.millis())
-                    .put("title", "%,d to about %,d tokens".formatted(
-                            compaction.tokensBefore(), compaction.tokensAfter()));
-        }
-        send(message);
+        send(TraceHeadline.of(number, JSON.valueToTree(entry)).put("turnId", running == null ? "" : running.turnId()));
     }
 
     private static ObjectNode object(String type) {

@@ -1,0 +1,20 @@
+{
+  "parallel": 2,
+  "maxDailyCostUsd": 5.00,
+  "defaults": {
+    "image": "maven:3-eclipse-temurin-21",
+    "cpus": 2,
+    "memoryMb": 4096,
+    "setup": null,
+    "test": null,
+    "stepMinutes": 15,
+    "maxSteps": 100,
+    "maxCostUsd": 1.00,
+    "maxMinutes": 60,
+    "maxSameFailure": 3,
+    "mcpTools": [],
+    "userHooks": false,
+    "schedules": []
+  },
+  "projects": {}
+}

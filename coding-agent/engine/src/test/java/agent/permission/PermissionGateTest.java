@@ -40,6 +40,16 @@ class PermissionGateTest {
     }
 
     @Test
+    void nobodyCanSwitchToUnattendedOrBack() {
+        assertThrows(IllegalArgumentException.class, () -> Mode.parse("unattended"));
+        for (Mode[] change : new Mode[][] {{Mode.DEFAULT, Mode.UNATTENDED}, {Mode.UNATTENDED, Mode.ACCEPT_EDITS}}) {
+            var gate = new PermissionGate(new RulePermissionEngine(), rules, Approver.NOBODY, change[0]);
+            assertThrows(RuntimeException.class, () -> gate.setMode(change[1]));
+            assertEquals(change[0], gate.mode());
+        }
+    }
+
+    @Test
     void alwaysStoresExactlyThisCommandForLaterSessions() throws Exception {
         assertTrue(check(false, new Approver.AllowAlways(), Access.EXECUTE, "gradlew test").allowed());
         List<Rule> later = new RuleStore(file, List.of()).rules();

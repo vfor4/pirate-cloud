@@ -3,6 +3,7 @@ package agent.loop;
 import agent.context.Compactor;
 import agent.context.ContextBuilder;
 import agent.hooks.Hooks;
+import agent.llm.BudgetReachedException;
 import agent.llm.CancelledException;
 import agent.llm.LlmClient;
 import agent.llm.LlmException;
@@ -92,7 +93,8 @@ public final class AgentLoop {
                 history.append(Msg.User.text(interruptedNote(e.partialText())));
                 return finish(guard, TurnEnd.CANCELLED, "Stopped by the user.");
             } catch (LlmException e) {
-                return finish(guard, TurnEnd.ERROR, e.getMessage());
+                return finish(guard, e instanceof BudgetReachedException ? TurnEnd.MAX_COST : TurnEnd.ERROR,
+                        e.getMessage());
             }
             guard.recordStep(response.usage());
             events.emit(new AgentEvent.ModelCallFinished(response.usage()));

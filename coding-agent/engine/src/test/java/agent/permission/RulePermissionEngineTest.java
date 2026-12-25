@@ -63,6 +63,20 @@ class RulePermissionEngineTest {
         }
     }
 
+    @Test
+    void unattendedNeverAsks() {
+        for (var query : List.of(READ, EDIT, WRITE, BASH)) {
+            assertInstanceOf(Decision.Allow.class, engine.check(query, UNATTENDED, rules()));
+        }
+        var other = new PermissionQuery("mcp__mail__send", Access.EXECUTE, "{}");
+        assertInstanceOf(Decision.Deny.class, engine.check(other, UNATTENDED, rules()));
+        assertInstanceOf(Decision.Allow.class, engine.check(other, UNATTENDED, rules("allow mcp__mail__send")));
+        for (String rule : List.of("ask Bash", "deny Bash")) {
+            var deny = assertInstanceOf(Decision.Deny.class, engine.check(BASH, UNATTENDED, rules(rule, "allow Bash")));
+            assertFalse(deny.why().isBlank());
+        }
+    }
+
     // ---- who wins ----
 
     @ParameterizedTest

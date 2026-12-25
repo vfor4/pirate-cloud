@@ -70,13 +70,18 @@ public final class Container implements CommandRunner {
     public static String problem(Path docker, String image) throws InterruptedException {
         if (docker == null) return "Docker is not installed.";
         try {
-            var server = docker(docker, "version", "--format", "{{.Server.Os}}");
-            if (server.exitCode() != 0) return "Docker is not running.";
-            if (!server.out().strip().equals("linux")) return "Docker must be set to Linux containers.";
-            if (docker(docker, "image", "inspect", image).exitCode() != 0) {
-                return "The image is not on this computer. Run: docker pull " + image;
+            var found = docker(docker, "image", "inspect", "--format", "{{.Os}}", image);
+            if (found.exitCode() != 0) {
+                // Docker Desktop sleeps when nobody uses it. The first question can wake it up and still go wrong.
+                Thread.sleep(3_000);
+                found = docker(docker, "image", "inspect", "--format", "{{.Os}}", image);
             }
-            return null;
+            if (found.exitCode() == 0) {
+                return found.out().strip().equals("linux") ? null : "The image " + image + " is not for Linux.";
+            }
+            return docker(docker, "version").exitCode() != 0
+                    ? "Docker is not running."
+                    : "The image is not on this computer. Run: docker pull " + image;
         } catch (IOException e) {
             return "Docker does not answer: " + e.getMessage();
         }
@@ -93,10 +98,9 @@ public final class Container implements CommandRunner {
         return """
                 - This is a Linux container, a separate computer without any network access. A download will fail, so do \
                 not try it another way. What the project needs should already be installed.
-                - Only the workspace and your home folder are kept between commands. In here the workspace is %s, so use \
-                relative paths.
-                - Git does not work in here. Leave all changes in the files, the harness commits them for you."""
-                .formatted(WORK);
+                - Only the workspace and your home folder are kept between commands. Use relative paths, because \
+                the full paths are different in here.
+                - Git does not work in here. Leave all changes in the files, the harness commits them for you.""";
     }
 
     @Override

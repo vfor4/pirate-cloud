@@ -9,7 +9,12 @@ public enum Mode {
     /** Edits are fine, commands still ask. */
     ACCEPT_EDITS("acceptEdits"),
     /** Only look, change nothing. */
-    PLAN("plan");
+    PLAN("plan"),
+    /**
+     * Nobody is there. Edits and commands run without a question, because the agent works in a copy of the project and
+     * its commands in a container. See {@link agent.Unattended}. You cannot choose this mode.
+     */
+    UNATTENDED("unattended");
 
     private final String label;
 
@@ -19,7 +24,7 @@ public enum Mode {
 
     public static Mode parse(String text) {
         return Arrays.stream(values())
-                .filter(mode -> mode.label.equalsIgnoreCase(text))
+                .filter(mode -> mode != UNATTENDED && mode.label.equalsIgnoreCase(text))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unknown mode '" + text + "'. Use default, acceptEdits or plan."));

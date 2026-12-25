@@ -40,9 +40,7 @@ public final class ContextBuilder {
     }
 
     public long size(List<Msg> messages) {
-        long fixed = ContextSize.estimate(system)
-                + tools.stream().mapToLong(tool -> ContextSize.estimate(tool.toString())).sum();
-        return ContextSize.of(messages, fixed);
+        return ContextSize.of(request(messages));
     }
 
     private static String lastReminder(List<Msg> messages) {

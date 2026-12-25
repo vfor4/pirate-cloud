@@ -18,6 +18,9 @@ public final class PermissionGate {
     private static final String NO_DETOURS = " Do not try to get the same result in another way. Go on without it, or "
             + "tell the user what you need and why.";
 
+    private static final String NOBODY_THERE = " Nobody can approve it now. Solve the task in a way that does not need "
+            + "it. If there is none, finish what you can and say in your last answer what is missing.";
+
     private final PermissionEngine engine;
     private final RuleStore rules;
     private final Approver approver;
@@ -35,7 +38,11 @@ public final class PermissionGate {
         return mode;
     }
 
+    /** Unattended is only safe together with a container. So nobody gets into it or out of it later. */
     public void setMode(Mode mode) {
+        if (mode == Mode.UNATTENDED || this.mode == Mode.UNATTENDED) {
+            throw new IllegalArgumentException("The mode unattended belongs to background tasks. It cannot be switched.");
+        }
         this.mode = mode;
     }
 
@@ -45,7 +52,8 @@ public final class PermissionGate {
             return switch (engine.check(query, mode, rules.rules())) {
                 case Decision.Allow allow -> new Verdict(true, "allowed", allow.why(), "");
                 case Decision.Deny deny -> new Verdict(false, "denied", deny.why(),
-                        "Not allowed (" + deny.why() + ")." + NO_DETOURS);
+                        "Not allowed (" + deny.why() + ")."
+                                + (mode == Mode.UNATTENDED ? NOBODY_THERE : NO_DETOURS));
                 case Decision.Ask ask -> askUser(callId, query, proposal, ask);
             };
         } catch (RuntimeException e) {

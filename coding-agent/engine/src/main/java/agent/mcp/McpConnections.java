@@ -33,6 +33,18 @@ public final class McpConnections implements AutoCloseable {
 
     private McpConnections() {}
 
+    /**
+     * For a background task: only the listed tools, and only the servers behind them. The servers are programs on this
+     * computer, so none starts without need.
+     */
+    public static McpConnections open(Map<String, McpServer> servers, List<String> onlyTools) {
+        Map<String, McpServer> needed = new TreeMap<>(servers);
+        needed.keySet().removeIf(name -> onlyTools.stream().noneMatch(tool -> tool.startsWith("mcp__" + name + "__")));
+        McpConnections connections = open(needed);
+        connections.tools.removeIf(tool -> !onlyTools.contains(tool.spec().name()));
+        return connections;
+    }
+
     /** Starts all servers. One that does not work is left out with a message, and the agent works without it. */
     public static McpConnections open(Map<String, McpServer> servers) {
         var connections = new McpConnections();

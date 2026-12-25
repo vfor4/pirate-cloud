@@ -33,6 +33,7 @@ import agent.skills.SkillTool;
 import agent.skills.Skills;
 import agent.subagent.AgentTool;
 import agent.tools.BashTool;
+import agent.tools.CommandRunner;
 import agent.tools.EditTool;
 import agent.tools.FileChanges;
 import agent.tools.GlobTool;
@@ -78,10 +79,28 @@ public final class AgentFactory {
      * @param allow extra allow rules for this run
      * @param steps hears about each new trace entry
      * @param resume id of the session to go on with, or null for a new one
+     * @param unattended null if somebody is there to approve things
      */
     public record Setup(
             Config config, Path workspace, Path home, Mode mode, List<Rule> allow, Approver approver,
-            EventSink events, FileTracer.Listener steps, String resume) {}
+            EventSink events, FileTracer.Listener steps, String resume, Unattended unattended) {
+
+        /** For a session with a person. */
+        public Setup(
+                Config config, Path workspace, Path home, Mode mode, List<Rule> allow, Approver approver,
+                EventSink events, FileTracer.Listener steps, String resume) {
+            this(config, workspace, home, mode, allow, approver, events, steps, resume, null);
+        }
+
+        public Setup {
+            if ((mode == Mode.UNATTENDED) != (unattended != null)) {
+                throw new IllegalArgumentException("The mode unattended needs an isolated place for its commands");
+            }
+            if (unattended != null && unattended.commands() instanceof Shell) {
+                throw new IllegalArgumentException("Without a person, commands must not run on this computer");
+            }
+        }
+    }
 
     /** Connects to the model. Tests put their own in here. */
     public interface LlmFactory {
@@ -95,7 +114,11 @@ public final class AgentFactory {
     }
 
     public static AgentSession open(Setup setup) throws IOException {
-        return open(setup, (model, tracer) -> connect(setup.config(), model, tracer));
+        return open(setup, realModels(setup.config()));
+    }
+
+    public static LlmFactory realModels(Config config) {
+        return (model, tracer) -> connect(config, model, tracer);
     }
 
     public static AgentSession open(Setup setup, LlmFactory llms) throws IOException {
@@ -103,8 +126,8 @@ public final class AgentFactory {
         Path home = setup.home();
         var workspace = new Workspace(setup.workspace());
         var store = new SessionStore(home);
-        String id = setup.resume() != null
-                ? setup.resume()
+        String id = setup.unattended() != null ? setup.unattended().sessionId()
+                : setup.resume() != null ? setup.resume()
                 : LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"));
         if (setup.resume() != null && !store.exists(id)) throw new IOException("There is no session " + id + ".");
         var transcript = new Transcript(store.folder(id));
@@ -128,15 +151,27 @@ public final class AgentFactory {
         };
         var tracer = new FileTracer(home.resolve("traces").resolve(id + ".jsonl"), setup.steps());
         LlmClient llm = llms.connect(config.models().main(), tracer);
-        var rules = new RuleStore(home.resolve("projects").resolve(folderName(workspace)).resolve("permissions.json"),
-                setup.allow());
+        Unattended unattended = setup.unattended();
+        // A copy of the project has the rules of the project.
+        Path project = unattended == null ? workspace.root() : unattended.project().toRealPath();
+        List<Rule> allow = new ArrayList<>(setup.allow());
+        if (unattended != null) {
+            for (String tool : unattended.mcpTools()) allow.add(Rule.parse(Rule.Effect.ALLOW, tool));
+        }
+        var rules = new RuleStore(home.resolve("projects").resolve(folderName(project)).resolve("permissions.json"),
+                allow, unattended == null);
         var permissions = new PermissionGate(new RulePermissionEngine(), rules, setup.approver(), setup.mode());
         var redactor = new Redactor(Arrays.asList(
                 System.getenv("ANTHROPIC_API_KEY"), System.getenv("ANTHROPIC_AUTH_TOKEN")));
 
         UserSettings user = UserSettings.load(home);
         Optional<Shell> shell = Shell.findBash().map(Shell::new);
-        var hooks = new Hooks(user.hooks(), shell.orElse(null), workspace.root(), redactor);
+        var hooks = unattended != null && !unattended.userHooks()
+                ? Hooks.NONE
+                : new Hooks(user.hooks(), shell.orElse(null), workspace.root(), redactor);
+        Optional<CommandRunner> commands = unattended == null
+                ? shell.map(bash -> bash)
+                : Optional.of(unattended.commands());
         var skills = Skills.load(workspace, home, redactor);
         var instructions = new ProjectInstructions(workspace, redactor, skills);
 
@@ -152,15 +187,17 @@ public final class AgentFactory {
                 new ReadTool(workspace, readLog), new GlobTool(workspace, files), new GrepTool(workspace, files),
                 new EditTool(changes), new WriteTool(changes)));
         if (config.features().taskList()) tools.add(new TodoWriteTool(todos));
-        shell.ifPresentOrElse(
-                bash -> tools.add(new BashTool(workspace, bash)),
+        commands.ifPresentOrElse(
+                runner -> tools.add(new BashTool(workspace, runner)),
                 () -> System.err.println("No bash found, so the agent cannot run commands. On Windows, install Git, "
                         + "or set AGENT_BASH."));
         if (!skills.isEmpty()) tools.add(new SkillTool(skills));
         var helper = new Helper(config, workspace, files, llms.connect(config.models().small(), tracer.forAgent("helper")),
                 permissions, hooks, redactor, instructions, events, tracer.forAgent("helper"));
         tools.add(new AgentTool(helper::newLoop, instructions));
-        var mcp = McpConnections.open(user.mcpServers());
+        var mcp = unattended == null
+                ? McpConnections.open(user.mcpServers())
+                : McpConnections.open(user.mcpServers(), unattended.mcpTools());
         tools.addAll(mcp.tools());
         var registry = new ToolRegistry(tools, config.features().toolDescriptions());
         var executor = new ToolExecutor(
@@ -230,8 +267,8 @@ public final class AgentFactory {
     }
 
     /** The project's name for people, plus a hash of its full path, because two projects can have the same name. */
-    private static String folderName(Workspace workspace) {
-        String hash = TextFiles.hash(workspace.root().toString().getBytes(StandardCharsets.UTF_8)).substring(0, 12);
-        return workspace.root().getFileName() + "-" + hash;
+    private static String folderName(Path project) {
+        String hash = TextFiles.hash(project.toString().getBytes(StandardCharsets.UTF_8)).substring(0, 12);
+        return project.getFileName() + "-" + hash;
     }
 }

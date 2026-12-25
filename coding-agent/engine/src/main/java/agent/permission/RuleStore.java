@@ -23,6 +23,14 @@ public final class RuleStore {
 
     /** @param extra rules for this run only, for example from the command line */
     public RuleStore(Path file, List<Rule> extra) throws IOException {
+        this(file, extra, true);
+    }
+
+    /**
+     * @param withAllowed false for background tasks. You gave "always allow" while you were watching, so it does not
+     *     count when nobody is.
+     */
+    public RuleStore(Path file, List<Rule> extra, boolean withAllowed) throws IOException {
         this.file = file;
         rules.addAll(extra);
         if (!Files.exists(file)) return;
@@ -30,6 +38,7 @@ public final class RuleStore {
             // A broken file stops the program. Going on would silently drop the user's deny rules.
             JsonNode saved = JSON.readTree(Files.readString(file));
             for (Rule.Effect effect : Rule.Effect.values()) {
+                if (effect == Rule.Effect.ALLOW && !withAllowed) continue;
                 for (JsonNode text : saved.path(key(effect))) rules.add(Rule.parse(effect, text.asText()));
             }
         } catch (IOException | IllegalArgumentException e) {

@@ -46,6 +46,10 @@ public final class Reminders {
         lines.add(switch (mode.get()) {
             case DEFAULT -> "Mode: default. The user is asked before edits and commands.";
             case ACCEPT_EDITS -> "Mode: acceptEdits. Edits run without a question, the user is asked before commands.";
+            case UNATTENDED -> "Mode: unattended. Nobody is there to answer a question or to approve something. Edits "
+                    + "and commands run at once. You work on a copy of the project with a branch of its own. When you "
+                    + "stop, the harness commits your changes, runs the tests, and the user reviews the result. In your "
+                    + "last answer, say what you changed, why, and what is unfinished or uncertain.";
             case PLAN -> "Mode: plan. Edits and commands are refused. Explore, then answer with a plan.";
         });
         List<String> changed = readLog.changedOutside().stream().limit(MAX_FILES)

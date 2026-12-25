@@ -54,7 +54,14 @@ public record Config(
         }
     }
 
-    private static void merge(ObjectNode target, JsonNode changes) {
+    /** For a background task, which has limits of its own. */
+    public Config withLimits(LoopLimits changed) {
+        return new Config(models, effort, maxOutputTokens, idleTimeoutSeconds, totalTimeoutMinutes, changed,
+                subagentLimits, maxToolResultChars, context, features, prices);
+    }
+
+    /** Puts the values of {@code changes} over those of {@code target}, also in nested objects. */
+    public static void merge(ObjectNode target, JsonNode changes) {
         changes.properties().forEach(change -> {
             JsonNode old = target.get(change.getKey());
             if (old instanceof ObjectNode oldObject && change.getValue().isObject()) {

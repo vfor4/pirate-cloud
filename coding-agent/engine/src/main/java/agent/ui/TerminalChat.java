@@ -34,10 +34,12 @@ public final class TerminalChat implements Approver {
               /resume [number]                   list old sessions of this project, or go on with one
               /compact                           replace the conversation by a summary now
               /context, /cost                    what fills the context, and what the session has cost
+              /background <task>                 let an agent do it alone, on a copy of the project
               /exit""";
 
     private final PrintStream out;
     private final BufferedReader keyboard;
+    private final Background background;
     private final BlockingQueue<Optional<String>> requests = new LinkedBlockingQueue<>(); // empty: end of input
     private final BlockingQueue<String> answers = new LinkedBlockingQueue<>();
 
@@ -47,9 +49,15 @@ public final class TerminalChat implements Approver {
     private boolean closed;
     private boolean started;
 
-    public TerminalChat(PrintStream out, BufferedReader keyboard) {
+    /** Puts a background task into the queue and returns what to tell the user. */
+    public interface Background {
+        String add(String task) throws IOException;
+    }
+
+    public TerminalChat(PrintStream out, BufferedReader keyboard, Background background) {
         this.out = out;
         this.keyboard = keyboard;
+        this.background = background;
     }
 
     // ---- keyboard thread ----
@@ -199,6 +207,7 @@ public final class TerminalChat implements Approver {
                     session.clear();
                     out.println("New conversation. The files stay as they are.");
                 }
+                case "/background" -> out.println(background.add(argument));
                 case "/compact" -> out.println(stoppable(session::compact));
                 case "/context" -> out.println(session.contextReport());
                 case "/cost" -> out.println(session.costReport());

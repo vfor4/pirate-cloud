@@ -39,6 +39,13 @@ public final class Main {
               --config <file>     JSON file that replaces some of the default settings
               --protocol          talk JSON over stdin and stdout, for the VS Code extension
               --help
+            Background tasks. They work on a copy of the project, with their commands in a Docker container.
+              --background "task" put a task for the project into the queue
+              --run-tasks         work on the queue and the schedules until you press Ctrl+C
+              --tasks             list all tasks
+              --cancel-task <id>  stop a task
+              --discard-task <id> delete the branch and the working copy of a task, asks first
+              --tasks-protocol    like --run-tasks, but talks JSON, for the VS Code extension
             Reads the API key from the environment variable ANTHROPIC_API_KEY.""";
 
     private record Options(Path workspace, Path config, String task, Mode mode, List<Rule> allow, String resume, boolean help) {
@@ -91,7 +98,11 @@ public final class Main {
                 new ProtocolServer(requests, protocolOut, AgentFactory::open).run();
                 System.exit(0);
             }
-            exitCode = run(Options.parse(args), out, err, charset);
+            exitCode = TaskCommands.isOne(args)
+                    ? new TaskCommands(AgentFactory.defaultHome(), out, err).run(args, protocolOut, charset)
+                    : run(Options.parse(args), out, err, charset);
+        } catch (InterruptedException e) {
+            exitCode = 1;
         } catch (IOException | IllegalArgumentException e) {
             String reason = e instanceof NoSuchFileException ? "Not found: " + e.getMessage() : e.getMessage();
             err.println("Error: " + reason + "\nUse --help to see the options.");
@@ -106,7 +117,8 @@ public final class Main {
             return 0;
         }
         boolean oneShot = options.task() != null;
-        var chat = new TerminalChat(out, new BufferedReader(new InputStreamReader(System.in, charset)));
+        var chat = new TerminalChat(out, new BufferedReader(new InputStreamReader(System.in, charset)),
+                task -> TaskCommands.add(AgentFactory.defaultHome(), options.workspace().toRealPath(), task));
         Config config = Config.load(options.config());
         Mode mode = options.mode();
         String resume = options.resume();

@@ -1,5 +1,6 @@
 package agent.context;
 
+import agent.llm.LlmRequest;
 import agent.message.Block;
 import agent.message.MessageJson;
 import agent.message.Msg;
@@ -9,12 +10,18 @@ import java.util.List;
  * How many tokens a conversation needs. The API tells us the exact size with each answer, so only what was added
  * after the last answer has to be guessed.
  */
-final class ContextSize {
+public final class ContextSize {
 
     /** Code has more tokens per character than normal text. Rather compact a little too early than too late. */
     private static final int CHARS_PER_TOKEN = 3;
 
     private ContextSize() {}
+
+    /** The size of a whole request, with the system prompt and the tools. */
+    public static long of(LlmRequest request) {
+        long tools = request.tools().stream().mapToLong(tool -> estimate(tool.toString())).sum();
+        return of(request.messages(), estimate(request.system()) + tools);
+    }
 
     /** @param fixed tokens of the system prompt and the tools, for a conversation without an answer yet */
     static long of(List<Msg> messages, long fixed) {
