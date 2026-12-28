@@ -184,9 +184,13 @@ public final class AgentFactory {
             transcript.write(new SessionEvent.TodosChanged(items));
             if (opened.get() != null) events.emit(new AgentEvent.TodosChanged(items)); // not while loading old ones
         });
+
         List<Tool> tools = new ArrayList<>(List.of(
-                new ReadTool(workspace, readLog), new GlobTool(workspace, files), new GrepTool(workspace, files),
-                new EditTool(changes), new WriteTool(changes)));
+                new ReadTool(workspace, readLog), 
+                new GlobTool(workspace, files), 
+                new GrepTool(workspace, files),
+                new EditTool(changes), 
+                new WriteTool(changes)));
         if (config.features().taskList()) tools.add(new TodoWriteTool(todos));
         commands.ifPresentOrElse(
                 runner -> tools.add(new BashTool(workspace, runner)),

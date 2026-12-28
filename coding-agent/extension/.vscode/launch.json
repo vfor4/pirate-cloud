@@ -1,6 +1,10 @@
 {
   "version": "0.2.0",
   "configurations": [
-    { "name": "Run the extension", "type": "extensionHost", "request": "launch", "args": ["--extensionDevelopmentPath=${workspaceFolder}"] }
+    { "name": "Run the extension", "type": "extensionHost", "request": "launch", "args": ["--extensionDevelopmentPath=${workspaceFolder}"] },
+    {
+      "name": "Run the extension with the fake provider", "type": "extensionHost", "request": "launch", "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+      "env": { "ANTHROPIC_BASE_URL": "http://127.0.0.1:8787" }
+    }
   ]
 }

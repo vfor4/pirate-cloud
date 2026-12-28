@@ -2,7 +2,7 @@
 
 A small coding agent, built to learn how an agent harness works. **Readable code beats more features.** The user is a Java developer: explain things in short, simple words.
 
-`engine/` is Java 21, `extension/` is the VS Code part in TypeScript, `evals/` measures how good the agent is. Structure and reasons: [docs/plan.md](docs/plan.md).
+`engine/` is Java 21, `extension/` is the VS Code part in TypeScript, `evals/` measures how good the agent is, `fake-provider/` is a free server that plays the model, for trying the agent by hand. Structure and reasons: [docs/plan.md](docs/plan.md).
 
 ## Commands
 
@@ -31,6 +31,7 @@ gradlew :evals:run                                 only shows what an eval would
 ## When you change something
 
 - Unit tests never call the real API. Use `FakeLlmClient`, or `FakeApi` for a real process.
+- Changed what is sent to the API, or a text that `fake-provider/.../Turn.java` looks for: run `gradlew :fake-provider:test`. Cases: [docs/fake-provider.md](docs/fake-provider.md).
 - A new wall against the agent needs a test in `IsolationTest` that tries to get through.
 - Comments say why, not what. Few dependencies: ask before you add one.
 - A changed protocol message: Java, `extension/src/protocol.ts` and `docs/protocol.md` belong together.

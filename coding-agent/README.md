@@ -41,6 +41,10 @@ engine\build\install\agent\bin\agent --workspace C:\path\to\project -p "task"   
 - With `-p`, only the answer goes to stdout. The exit code is 0 for a finished answer, 1 if the agent stopped early and 2 for wrong options.
 - Each model call prints its tokens and cost. One turn stops after 50 steps or about $2. The cost is checked between model calls, so the last call can go over the limit.
 
+## Try it without an API key
+
+A fake provider on your computer plays the model, for free. It can ask for tools, fail, break the connection or send a wrong signature. See [Fake provider](docs/fake-provider.md) for all cases.
+
 ## Commands
 
 | Command | What it does |
