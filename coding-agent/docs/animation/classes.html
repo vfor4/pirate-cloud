@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the classes work together</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f4f6f5, #14191a); --card: light-dark(#ffffff, #1d2426); --ink: light-dark(#1b2426, #e6ecea);
+  --soft: light-dark(#5b6a6c, #9aa9a8); --line: light-dark(#ccd5d3, #364143);
+  --you: light-dark(#a34a12, #f0a06a); --java: light-dark(#0b6b62, #5fcabb);
+  --model: light-dark(#6a3fa0, #c0a0ee); --computer: light-dark(#2f5f9e, #8bb8f0); --bad: light-dark(#b3261e, #ff9a92);
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1320px; margin: 0 auto; padding: 16px 24px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px 28px; align-items: start; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+h1 { font-size: 22px; margin: 0; flex: 1 1 300px; }
+h2 { font-size: 20px; margin: 0 0 4px; line-height: 1.3; }
+h3 { font-size: 14px; margin: 14px 0 4px; }
+p { margin: 0; }
+code, pre { font-family: var(--mono); font-size: 13px; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--java); }
+button:disabled { opacity: .45; cursor: default; }
+button.main { background: var(--java); border-color: var(--java); color: var(--page); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--java); outline-offset: 2px; }
+#scenes { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 20px; border-bottom: 1px solid var(--line); }
+#scenes button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 4px 2px; color: var(--soft); }
+#scenes button[aria-current=true] { color: var(--ink); border-color: var(--java); font-weight: 600; }
+#place { min-width: 96px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; }
+.muted { color: var(--soft); font-size: 13.5px; }
+.t-you { --tone: var(--you); } .t-java { --tone: var(--java); } .t-model { --tone: var(--model); } .t-computer { --tone: var(--computer); }
+
+/* ---- who calls whom ---- */
+#calls { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+#calls svg { display: block; width: 100%; min-width: 660px; }
+.lane { stroke: var(--line); stroke-width: 1.5; }
+.name { font: 600 13.5px system-ui, "Segoe UI", sans-serif; fill: var(--tone); text-anchor: middle; }
+.head { fill: none; stroke: none; }
+.to .head { fill: var(--tone); } .to .name { fill: var(--page); }
+.from .head { stroke: var(--tone); stroke-width: 1.5; }
+.round { fill: var(--java); opacity: .07; }
+.round-name { font: 600 13px system-ui, sans-serif; fill: var(--soft); }
+.arrow { cursor: pointer; --tone: var(--soft); }
+.arrow path { fill: none; stroke: var(--tone); stroke-width: 1.5; }
+.arrow .tip { fill: var(--tone); stroke: none; }
+.arrow.back path:not(.tip) { stroke-dasharray: 4 3; }
+.arrow text { font: 13.5px system-ui, "Segoe UI", sans-serif; fill: var(--tone); paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.arrow .hit { fill: transparent; }
+.arrow.now { --tone: var(--java); } .arrow.now path { stroke-width: 2.5; } .arrow.now text { font-weight: 700; }
+.arrow.bad, .arrow.bad.now { --tone: var(--bad); }
+.arrow.later { visibility: hidden; }
+
+/* ---- who has whom ---- */
+.box { border: 1.5px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--card); font-size: 13px; line-height: 1.3; min-width: 0; }
+.box > b { color: var(--tone); } .box > small { color: var(--soft); font-size: 12px; }
+.box > small::before { content: " "; }
+.inside { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.inside > .box { flex: 1 1 30%; } .inside > .wide { flex-basis: 100%; }
+.box.from { border-color: var(--tone); }
+.box.to { border-color: var(--tone); }
+.box.to > b { background: var(--tone); color: var(--page); border-radius: 4px; padding: 0 5px; margin-left: -5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .moving .arrow.now { animation: arrive .45s calc(var(--at) * 1ms) backwards; }
+  .box { transition: border-color .3s; }
+}
+@keyframes arrive { from { opacity: 0; transform: translateX(var(--from)); } }
+
+#text { min-height: 132px; margin-top: 14px; }
+#passed { max-height: 190px; overflow: auto; }
+footer { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 10px; }
+footer p { max-width: 105ch; }
+@media (max-width: 940px) { main { grid-template-columns: minmax(0, 1fr); padding: 14px; } #details { grid-row: 2; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>How the classes work together</h1>
+    <nav aria-label="Steps">
+      <button id="restart">Restart</button>
+      <button id="back">Back</button>
+      <button id="play">Play</button>
+      <button id="next" class="main">Next</button>
+      <span id="place"></span>
+    </nav>
+    <div id="scenes" role="group" aria-label="Stories"></div>
+  </header>
+
+  <section>
+    <div id="calls"></div>
+    <p class="muted" style="margin-top: 6px">Time goes from top to bottom. A solid arrow is a call, a dashed arrow brings the answer back, and red means that something went wrong. Click an arrow to go to its step.</p>
+  </section>
+
+  <section id="details">
+    <div id="map" aria-label="Which class contains which"></div>
+    <div id="text" aria-live="polite"><h2 id="title"></h2><p id="body"></p></div>
+    <h3 id="where"></h3>
+    <pre id="code"></pre>
+    <h3 id="passed-title"></h3>
+    <pre id="passed" tabindex="0"></pre>
+  </section>
+
+  <footer>
+    <p class="muted"><b>Follow it in the debugger:</b> in VS Code, press Ctrl+P and type the file with its line, for example <code>AgentLoop.java:75</code>. Set a breakpoint there. <b>What is left out here:</b> the way from VS Code or the terminal to <code>AgentSession</code>, hooks, the summary, and the trace. In the error stories, also <code>ContextBuilder</code>, which works as in the first one. What the model sees is shown in <a href="index.html" style="color: var(--java)">the other animation</a>.</p>
+  </footer>
+</main>
+
+<script>
+/** The columns of the pictures: name and color. */
+const LANES = {
+  you: ['You', 'you'], session: ['AgentSession', 'java'], loop: ['AgentLoop', 'java'], context: ['ContextBuilder', 'java'],
+  llm: ['LlmClient', 'model'], server: ['Claude (server)', 'model'], executor: ['ToolExecutor', 'java'],
+  gate: ['PermissionGate', 'java'], tool: ['Tool', 'computer'],
+};
+
+/**
+ * lanes: the columns, from left to right.
+ * arrows: [from, to, text]. An arrow with a fourth value brings an answer back, and with 'bad' it is an error.
+ * code: real lines, one after the other. `node docs/animation/check-classes.mjs` compares them with the files.
+ */
+const SCENES = [{
+  name: 'Everything works', lanes: ['you', 'session', 'loop', 'context', 'llm', 'executor', 'gate', 'tool'],
+  steps: [
+  {
+    title: 'You send a message', arrows: [['you', 'session', 'runTurn("Fix ...")']],
+    body: 'Your text arrives in AgentSession. This class is one whole chat. It lives as long as the chat does.',
+    file: 'session/AgentSession.java', line: 163,
+    code: `public TurnResult runTurn(String text, EditorContext editor, CancelToken cancel) {
+    beginTurn(text);
+    var request = new Msg.User(parts.messageBuilder().build(text, editor, history.messages()));
+    return parts.loop().runTurn(history, request, cancel);
+}`,
+    passed: ['Your text', 'Fix the mistake in Price.java.'],
+  },
+  {
+    title: 'The session remembers how things are now', arrows: [['session', 'session', 'beginTurn']], also: ['transcript', 'checkpoints'],
+    body: 'Like a save point in a game. If you do not like the result, you can go back to exactly this moment.',
+    file: 'session/AgentSession.java', line: 169,
+    code: `private void beginTurn(String text) {
+    transcript.write(new SessionEvent.TurnStarted(text));
+    turns.add(new Turn(text, history.messages(), parts.todos().items(), new ArrayList<>()));
+    parts.checkpoints().beginTurn();
+}`,
+    passed: ['What is saved', 'the conversation so far, the task list, and an empty box for old files'],
+  },
+  {
+    title: 'The session hands over to the loop', arrows: [['session', 'loop', 'runTurn(...)']],
+    body: 'The session has packed your text into a message. From here on, AgentLoop does the work, and the session waits for the result.',
+    file: 'session/AgentSession.java', line: 166,
+    code: `return parts.loop().runTurn(history, request, cancel);`,
+    passed: ['The message', '[Editor: Price.java is open. This may or may not matter for the request.]\nFix the mistake in Price.java.'],
+  },
+  {
+    title: 'Your message goes into the history', arrows: [['loop', 'loop', 'append']], also: ['history'],
+    body: 'The history is the whole conversation. Now the loop starts: ask the model, do what it wants, and repeat.',
+    file: 'loop/AgentLoop.java', line: 75,
+    code: `history.append(request);`,
+    passed: ['The history: 1 message', '1. user:   Fix the mistake in Price.java.'],
+  },
+  {
+    round: 'Round 1: read', title: 'Pack everything the model needs',
+    arrows: [['loop', 'context', 'build'], ['context', 'loop', 'LlmRequest', true]], also: ['history'],
+    body: 'The model remembers nothing between two calls. So ContextBuilder packs the rules, the tools and the whole history again before each call. It also adds a short note with the date and the mode.',
+    file: 'context/ContextBuilder.java', line: 38,
+    code: `LlmRequest request(List<Msg> messages) {
+    return new LlmRequest(system, tools, messages);
+}`,
+    passed: ['The request', 'rules:     You are a coding assistant ...\ntools:     Read, Glob, Grep, Edit, Write, Bash ...\nmessages:  1. user:    Fix the mistake in Price.java.\n           2. system:  Date ..., Mode: default ...'],
+  },
+  {
+    title: 'Ask the model', arrows: [['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'TOOL_USE: Read', true]],
+    body: 'LlmClient sends the request and brings the answer back. The model does not know the file yet, so it wants to read it. It cannot do that itself. It can only ask for it.',
+    file: 'loop/AgentLoop.java', line: 89,
+    code: `response = llm.stream(context.build(history), streamToEvents, cancel);`,
+    passed: ['The answer', 'stop:  TOOL_USE\ncall:  Read { path: "Price.java" }'],
+  },
+  {
+    title: 'The loop gives the call to ToolExecutor', arrows: [['loop', 'executor', 'runAll(calls)']], also: ['history'],
+    body: 'First the loop stores the answer of the model. Then ToolExecutor gets the call. It looks whether there is such a tool and whether the input is correct.',
+    file: 'loop/AgentLoop.java', line: 130,
+    code: `history.append(answer);
+history.append(new Msg.User(List.copyOf(tools.runAll(calls, cancel))));`,
+    passed: ['The call', 'Read { path: "Price.java" }'],
+  },
+  {
+    title: 'May this tool run?', arrows: [['executor', 'gate', 'check'], ['gate', 'executor', 'allowed', true]],
+    body: 'No tool runs without this question. Reading a file of the project is harmless, so PermissionGate says yes and does not bother you.',
+    file: 'loop/ToolExecutor.java', line: 155,
+    code: `verdict = permissions.check(call.id(), call.name(), tool.access(), proposal);`,
+    passed: ['The decision', 'allowed, because: reading inside the workspace'],
+  },
+  {
+    title: 'The tool runs', arrows: [['executor', 'tool', 'run'], ['tool', 'executor', 'content of the file', true]],
+    body: 'ReadTool reads the file from your disk. Every tool is a class with the same interface, Tool. That is why ToolExecutor does not need to know what a tool does.',
+    file: 'loop/ToolExecutor.java', line: 172,
+    code: `outcome = Objects.requireNonNull(tool.run(call.input(), cancel), "The tool returned nothing");`,
+    passed: ['The content', ' 4      private static final int BULK_QUANTITY = 10;\n ...\n 6      /** Orders of 10 or more pieces get 10 percent off. */\n ...\n 9          if (quantity > BULK_QUANTITY) {'],
+  },
+  {
+    title: 'The result goes back to the loop', arrows: [['executor', 'loop', 'result', true]], also: ['history'],
+    body: 'The loop stores the result in the history. The first round is finished, and "while (true)" starts the next one.',
+    file: 'loop/AgentLoop.java', line: 131,
+    code: `history.append(new Msg.User(List.copyOf(tools.runAll(calls, cancel))));`,
+    passed: ['The history: 4 messages', '1. user:       Fix the mistake in Price.java.\n2. system:     Date ..., Mode: default ...\n3. assistant:  call Read Price.java\n4. user:       result: content of Price.java'],
+  },
+  {
+    round: 'Round 2: change', title: 'Ask again, with more knowledge',
+    arrows: [['loop', 'context', 'build'], ['context', 'loop', 'LlmRequest', true], ['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'TOOL_USE: Edit', true]],
+    body: 'The same two lines as before. But now the history contains the file, so the model finds the mistake: with exactly 10 pieces, there is no discount. It wants to change the file.',
+    file: 'loop/AgentLoop.java', line: 89,
+    code: `response = llm.stream(context.build(history), streamToEvents, cancel);`,
+    passed: ['The answer', 'stop:  TOOL_USE\ncall:  Edit { path: "Price.java",\n              oldText: "quantity > BULK_QUANTITY",\n              newText: "quantity >= BULK_QUANTITY" }'],
+  },
+  {
+    title: 'What would happen?', arrows: [['loop', 'executor', 'runAll(calls)'], ['executor', 'tool', 'propose'], ['tool', 'executor', 'Proposal', true]],
+    body: 'EditTool only describes the change. The file on your disk is still the old one. If the change were impossible, it would end here, and nobody would ask you.',
+    file: 'loop/ToolExecutor.java', line: 148,
+    code: `proposal = tool.propose(call.input());`,
+    passed: ['The proposal', 'file:    Price.java\n- if (quantity > BULK_QUANTITY) {\n+ if (quantity >= BULK_QUANTITY) {'],
+  },
+  {
+    title: 'This time, you decide',
+    arrows: [['executor', 'gate', 'check'], ['gate', 'you', 'May I change Price.java?'], ['you', 'gate', 'Yes', true], ['gate', 'executor', 'allowed', true]],
+    body: 'No rule says yes or no to this change, so PermissionGate asks you. Everything waits until you answer. If you say no, the tool does not run, and the model gets to read that.',
+    file: 'permission/PermissionGate.java', line: 57,
+    code: `case Decision.Ask ask -> askUser(callId, query, proposal, ask);`,
+    passed: ['The decision', 'default mode: ask before edits  ->  allowed once by the user'],
+  },
+  {
+    title: 'Now the file really changes', arrows: [['executor', 'tool', 'run'], ['tool', 'executor', 'Changed Price.java.', true]], also: ['checkpoints'],
+    body: 'Just before saving, Java puts a copy of the old file into the box from step 2. So you can undo the change later.',
+    file: 'tools/FileChanges.java', line: 81,
+    code: `checkpoints.beforeChange(change.file(), change.before()); // no copy, no change: an error here stops us
+Files.createDirectories(change.file().getParent());
+Files.write(change.file(), after);`,
+    passed: ['The result', 'Changed Price.java.'],
+  },
+  {
+    title: 'And back to the loop again', arrows: [['executor', 'loop', 'result', true]], also: ['history'],
+    body: 'The second round is finished. The call and its result are in the history, always both together.',
+    file: 'loop/AgentLoop.java', line: 130,
+    code: `history.append(answer);
+history.append(new Msg.User(List.copyOf(tools.runAll(calls, cancel))));`,
+    passed: ['The history: 6 messages', '1. to 4.       as before\n5. assistant:  call Edit Price.java\n6. user:       result: Changed Price.java.'],
+  },
+  {
+    round: 'Round 3: finish', title: 'The model has nothing more to do',
+    arrows: [['loop', 'context', 'build'], ['context', 'loop', 'LlmRequest', true], ['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'END_TURN: "Fixed ..."', true]],
+    body: 'This time, the answer is only text. The reason for stopping is END_TURN and no longer TOOL_USE. That is how the loop knows that it is over.',
+    file: 'loop/AgentLoop.java', line: 104,
+    code: `switch (response.stop()) {
+    case END_TURN, STOP_SEQUENCE -> {`,
+    passed: ['The answer', 'stop:  END_TURN\ntext:  Fixed. Orders of exactly 10 pieces now get the discount.'],
+  },
+  {
+    title: 'The answer comes back to you', arrows: [['loop', 'session', 'TurnResult', true], ['session', 'you', 'the answer', true]],
+    body: 'The loop stores the last answer and returns. The session waits for your next message. Then everything starts again at step 1, with the same history.',
+    file: 'loop/AgentLoop.java', line: 117,
+    code: `return finish(guard, TurnEnd.COMPLETED,
+        answer.text().isBlank() ? "(The model gave no answer.)" : answer.text());`,
+    passed: ['The result', 'end:    COMPLETED\nsteps:  3\ntext:   Fixed. Orders of exactly 10 pieces now get the discount.'],
+  },
+  ],
+}, {
+  name: 'The model makes a mistake', lanes: ['you', 'session', 'loop', 'llm', 'executor', 'gate', 'tool'],
+  steps: [
+  {
+    round: 'Round 1: the wrong name', title: 'The model gets a name wrong',
+    arrows: [['you', 'session', 'runTurn'], ['session', 'loop', 'runTurn'], ['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'TOOL_USE: Read', true]],
+    body: 'The start is the same as in the first story. But this time, the model wants to read "Prise.java". There is no such file. It is called Price.java.',
+    file: 'loop/AgentLoop.java', line: 89,
+    code: `response = llm.stream(context.build(history), streamToEvents, cancel);`,
+    passed: ['The answer', 'stop:  TOOL_USE\ncall:  Read { path: "Prise.java" }'],
+  },
+  {
+    title: 'It is allowed, although it cannot work', arrows: [['loop', 'executor', 'runAll(calls)'], ['executor', 'gate', 'check'], ['gate', 'executor', 'allowed', true]],
+    body: 'PermissionGate only answers "May it?" and not "Will it work?". Reading inside the project is allowed, so it says yes.',
+    file: 'loop/ToolExecutor.java', line: 155,
+    code: `verdict = permissions.check(call.id(), call.name(), tool.access(), proposal);`,
+    passed: ['The decision', 'allowed, because: reading inside the workspace'],
+  },
+  {
+    title: 'The tool cannot find the file', arrows: [['executor', 'tool', 'run'], ['tool', 'executor', 'error', 'bad']],
+    body: 'ReadTool does not only say what is wrong. It also says what the model can do now. A good error message saves a round.',
+    file: 'tools/ReadTool.java', line: 64,
+    code: `if (!Files.exists(file)) {
+    return ToolOutcome.error("There is no file " + name + ". Use Glob to find it, for example with the "
+            + "pattern **/" + file.getFileName() + ".");
+}`,
+    passed: ['The error', 'There is no file Prise.java. Use Glob to find it, for example with the pattern **/Prise.java.'],
+  },
+  {
+    title: 'The error is just a normal result', arrows: [['executor', 'loop', 'result: error', 'bad']], also: ['history'],
+    body: 'No exception reaches the loop. The error becomes a result with a mark "this is an error", and the loop stores it like any other result. For AgentLoop, nothing special has happened.',
+    file: 'loop/ToolExecutor.java', line: 233,
+    code: `return new Block.ToolResult(call.id(), text, run.status() != ToolStatus.OK);`,
+    passed: ['The history: 4 messages', '1. user:       What does Prise.java do?\n2. system:     Date ..., Mode: default ...\n3. assistant:  call Read Prise.java\n4. user:       result, error: There is no file Prise.java. Use Glob ...'],
+  },
+  {
+    round: 'Round 2: search', title: 'The model reads the error and searches',
+    arrows: [['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'TOOL_USE: Glob', true], ['loop', 'executor', 'runAll(calls)'], ['executor', 'tool', 'run'], ['tool', 'executor', '2 files', true], ['executor', 'loop', 'result', true]], also: ['history'],
+    body: 'The error is in the history, so the model sees it in the next call. It follows the hint and searches with Glob. PermissionGate is asked again, of course. It is only not drawn here.',
+    file: 'loop/AgentLoop.java', line: 130,
+    code: `history.append(answer);
+history.append(new Msg.User(List.copyOf(tools.runAll(calls, cancel))));`,
+    passed: ['The call and its result', 'call:    Glob { pattern: "**/Pri*.java" }\nresult:  Price.java\n         PriceTest.java'],
+  },
+  {
+    round: 'Round 3: the right name', title: 'Now it works',
+    arrows: [['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'TOOL_USE: Read', true], ['loop', 'executor', 'runAll(calls)'], ['executor', 'tool', 'run'], ['tool', 'executor', 'content of the file', true], ['executor', 'loop', 'result', true]], also: ['history'],
+    body: 'The model has corrected itself. There is no code in Java that says "after a wrong name, search for the file". Java only passes the error on.',
+    file: 'loop/AgentLoop.java', line: 130,
+    code: `history.append(answer);
+history.append(new Msg.User(List.copyOf(tools.runAll(calls, cancel))));`,
+    passed: ['The call', 'Read { path: "Price.java" }'],
+  },
+  {
+    round: 'Round 4: finish', title: 'You only see the good answer',
+    arrows: [['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'END_TURN', true], ['loop', 'session', 'TurnResult', true], ['session', 'you', 'the answer', true]],
+    body: 'The mistake has cost two extra rounds, but the turn ends normally. An unknown tool or a wrong input goes the same way: the error is a result, and the model tries again.',
+    file: 'loop/AgentLoop.java', line: 117,
+    code: `return finish(guard, TurnEnd.COMPLETED,
+        answer.text().isBlank() ? "(The model gave no answer.)" : answer.text());`,
+    passed: ['The result', 'end:    COMPLETED\nsteps:  4\ntext:   Price.java calculates the total of an order.'],
+  },
+  ],
+}, {
+  name: 'You say no', lanes: ['you', 'session', 'loop', 'llm', 'executor', 'gate', 'tool'],
+  steps: [
+  {
+    round: 'Round 2: change', title: 'The model wants to change a file',
+    arrows: [['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'TOOL_USE: Edit', true]],
+    body: 'We start in the middle of the first story. In round 1, the model has read Price.java. Now it wants to change it.',
+    file: 'loop/AgentLoop.java', line: 89,
+    code: `response = llm.stream(context.build(history), streamToEvents, cancel);`,
+    passed: ['The answer', 'stop:  TOOL_USE\ncall:  Edit { path: "Price.java",\n              oldText: "quantity > BULK_QUANTITY",\n              newText: "quantity >= BULK_QUANTITY" }'],
+  },
+  {
+    title: 'What would happen?', arrows: [['loop', 'executor', 'runAll(calls)'], ['executor', 'tool', 'propose'], ['tool', 'executor', 'Proposal', true]],
+    body: 'The tool describes the change, so that you can see it before you decide. The file is still the old one.',
+    file: 'loop/ToolExecutor.java', line: 148,
+    code: `proposal = tool.propose(call.input());`,
+    passed: ['The proposal', 'file:    Price.java\n- if (quantity > BULK_QUANTITY) {\n+ if (quantity >= BULK_QUANTITY) {'],
+  },
+  {
+    title: 'You say no',
+    arrows: [['executor', 'gate', 'check'], ['gate', 'you', 'May I change Price.java?'], ['you', 'gate', 'No', 'bad']],
+    body: 'PermissionGate turns your "no" into a text for the model. You can also give a reason, and the model gets to read it. With a reason, it can do better the next time.',
+    file: 'permission/PermissionGate.java', line: 88,
+    code: `case Approver.Deny deny -> new Verdict(false, "denied by the user", ask.why(),
+        "This was not approved." + (deny.reason().isBlank() ? "" : " Reason: " + deny.reason() + ".")
+                + NO_DETOURS);`,
+    passed: ['The text for the model', 'This was not approved. Do not try to get the same result in another way. Go on without it, or tell the user what you need and why.'],
+  },
+  {
+    title: 'The tool never runs', arrows: [['gate', 'executor', 'denied', 'bad']],
+    body: 'ToolExecutor stops here, before the line with tool.run. So your file cannot change, whatever the model writes. This is code and not a request to the model.',
+    file: 'loop/ToolExecutor.java', line: 163,
+    code: `if (!verdict.allowed()) {
+    return new Run(ToolStatus.DENIED, verdict.message(), verdict.decision(), verdict.why(), 0);
+}`,
+    passed: ['Price.java on your disk', 'unchanged'],
+  },
+  {
+    title: 'The model has to know about it', arrows: [['executor', 'loop', 'result: not approved', 'bad']], also: ['history'],
+    body: 'The model made a call, and every call needs a result. So your "no" goes into the history like any other result.',
+    file: 'loop/AgentLoop.java', line: 130,
+    code: `history.append(answer);
+history.append(new Msg.User(List.copyOf(tools.runAll(calls, cancel))));`,
+    passed: ['The history: 6 messages', '1. to 4.       your request, a note, and Price.java\n5. assistant:  call Edit Price.java\n6. user:       result, error: This was not approved. Do not try to ...'],
+  },
+  {
+    round: 'Round 3: finish', title: 'The model reacts to your no',
+    arrows: [['loop', 'llm', 'stream(request)'], ['llm', 'loop', 'END_TURN', true], ['loop', 'session', 'TurnResult', true], ['session', 'you', 'the answer', true]],
+    body: 'Here it gives up. It could also suggest something else. And if it tried the same with a shell command? Then PermissionGate would be asked again. A "no" does not end the turn. To end it, press Stop.',
+    file: 'loop/AgentLoop.java', line: 117,
+    code: `return finish(guard, TurnEnd.COMPLETED,
+        answer.text().isBlank() ? "(The model gave no answer.)" : answer.text());`,
+    passed: ['The result', 'end:    COMPLETED\nsteps:  3\ntext:   I did not change it.'],
+  },
+  ],
+}, {
+  name: 'The server has a problem', lanes: ['you', 'session', 'loop', 'llm', 'server'],
+  steps: [
+  {
+    round: 'Overloaded: try again', title: 'The server has too much to do',
+    arrows: [['loop', 'llm', 'stream(request)'], ['llm', 'server', 'request'], ['server', 'llm', 'error 529', 'bad']],
+    body: 'The request arrives, but the server is overloaded. The model has not even seen it. This is a temporary problem: a moment later, it may work.',
+    file: 'llm/AnthropicLlmClient.java', line: 71,
+    code: `return attempt(attempt, params, listener, cancel);`,
+    passed: ['The error', 'API overloaded_error (HTTP 529): Overloaded'],
+  },
+  {
+    title: 'LlmClient waits', arrows: [['llm', 'llm', 'wait about 1 s'], ['llm', 'you', 'Trying again in 1 s.']],
+    body: 'RetryPolicy decides whether waiting makes sense. Here it does. You see a short message, but the loop knows nothing about it. It still waits for its answer.',
+    file: 'llm/AnthropicLlmClient.java', line: 74,
+    code: `} catch (RuntimeException e) {
+    Duration wait = retries.waitAfter(attempt, e).orElseThrow(() -> new LlmException(describe(e), e));
+    listener.onRetry(describe(e) + ". Trying again in " + Math.ceilDiv(wait.toMillis(), 1000) + " s.");
+    if (cancel.sleep(wait)) throw new CancelledException("");
+}`,
+    passed: ['What you see', 'API overloaded_error (HTTP 529): Overloaded. Trying again in 1 s.'],
+  },
+  {
+    title: 'Again, and this time it waits longer', arrows: [['llm', 'server', 'the same request'], ['server', 'llm', 'error 529', 'bad'], ['llm', 'llm', 'wait about 2 s'], ['llm', 'you', 'Trying again in 2 s.']],
+    body: 'After each failure, the waiting time doubles. So a server in trouble does not get even more to do. After 5 attempts, it gives up.',
+    file: 'llm/RetryPolicy.java', line: 19,
+    code: `public static final RetryPolicy DEFAULT = new RetryPolicy(5, Duration.ofSeconds(1), Duration.ofSeconds(30));`,
+    passed: ['In words', 'at most 5 attempts, first wait up to 1 second, longest wait 30 seconds'],
+  },
+  {
+    title: 'The third attempt works', arrows: [['llm', 'server', 'the same request'], ['server', 'llm', 'answer', true], ['llm', 'loop', 'LlmResponse', true]],
+    body: 'The loop gets a normal answer. For it, this was one single call that took a little longer. Nothing about the errors is in the history, so the model does not know about them either.',
+    file: 'loop/AgentLoop.java', line: 89,
+    code: `response = llm.stream(context.build(history), streamToEvents, cancel);`,
+    passed: ['How the loop counts', 'steps:  1   (and not 3)'],
+  },
+  {
+    round: 'Wrong key: give up', title: 'Now the same with a wrong API key',
+    arrows: [['loop', 'llm', 'stream(request)'], ['llm', 'server', 'request'], ['server', 'llm', 'error 401', 'bad']],
+    body: 'The server does not accept the key. Waiting does not help: the key is still wrong in a minute. So RetryPolicy says no, and there is no second attempt.',
+    file: 'llm/AnthropicLlmClient.java', line: 75,
+    code: `Duration wait = retries.waitAfter(attempt, e).orElseThrow(() -> new LlmException(describe(e), e));`,
+    passed: ['The error', 'API authentication_error (HTTP 401): invalid x-api-key'],
+  },
+  {
+    title: 'This time, the loop gets an exception', arrows: [['llm', 'loop', 'LlmException', 'bad']],
+    body: 'An error of a tool goes to the model. But this error cannot: there is no way to reach the model. So the loop ends the turn.',
+    file: 'loop/AgentLoop.java', line: 95,
+    code: `} catch (LlmException e) {
+    return finish(guard, e instanceof BudgetReachedException ? TurnEnd.MAX_COST : TurnEnd.ERROR,
+            e.getMessage());
+}`,
+    passed: ['How the turn ends', 'ERROR'],
+  },
+  {
+    title: 'You get a clear message', arrows: [['loop', 'session', 'TurnResult: ERROR', 'bad'], ['session', 'you', 'what to do', 'bad']],
+    body: 'The program does not crash, and the chat is not lost. Your message is still in the history. When the problem is solved, you can go on.',
+    file: 'loop/AgentLoop.java', line: 184,
+    code: `private TurnResult finish(LoopGuard guard, TurnEnd end, String text) {
+    var result = new TurnResult(end, text, guard.steps(), guard.costUsd());
+    events.emit(new AgentEvent.TurnFinished(result));
+    return result;
+}`,
+    passed: ['The result', 'end:    ERROR\nsteps:  0\ntext:   API authentication_error (HTTP 401): invalid x-api-key\n        Check the environment variable ANTHROPIC_API_KEY.'],
+  },
+  ],
+}];
+// end of SCENES
+
+/** Which class contains which: [id, name, what it does, color, what is inside]. */
+const MAP = ['session', 'AgentSession', 'one chat', 'java', [
+  ['history', 'History', 'the conversation', 'java'], ['transcript', 'Transcript', 'saved on disk', 'java'],
+  ['checkpoints', 'Checkpoints', 'old files, for undo', 'java'],
+  ['loop', 'AgentLoop', 'ask, act, repeat', 'java', [
+    ['context', 'ContextBuilder', 'packs the request', 'java'], ['llm', 'LlmClient', 'asks the model', 'model'],
+    ['executor', 'ToolExecutor', 'checks and runs the calls', 'java', [
+      ['gate', 'PermissionGate', 'may it run?', 'java'], ['tool', 'Tool', 'Read, Edit, Bash ...', 'computer'],
+    ]],
+  ]],
+]];
+
+const byId = id => document.getElementById(id);
+const WIDTH = 860, TOP = 44, ROW = 22;
+let scene, now = 0, playing = false, timer;
+const lane = () => WIDTH / scene.lanes.length;
+const x = id => lane() * (scene.lanes.indexOf(id) + .5);
+
+function svg(name, attributes, ...children) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  element.append(...children);
+  return element;
+}
+
+function drawArrow(step, position, y, [from, to, label, back]) {
+  const start = x(from), end = x(to), self = from === to, side = Math.sign(end - start) || -1;
+  const group = svg('g', { class: `arrow${back ? ' back' : ''}${back === 'bad' ? ' bad' : ''}`, 'data-step': step });
+  group.style.setProperty('--at', position * 450);
+  group.style.setProperty('--from', `${-side * 30}px`);
+  group.append(
+    svg('rect', { class: 'hit', x: Math.min(start, end), y: y - 13, width: Math.abs(end - start) || lane(), height: ROW }),
+    svg('path', { d: self ? `M${start} ${y - 9}h20v9h-13` : `M${start} ${y}H${end - side * 7}` }),
+    svg('path', { class: 'tip', d: `M${end} ${y}l${-side * 8} -4v8z` }),
+    svg('text', self ? { x: start + 27, y: y - 1 } : { x: (start + end) / 2, y: y - 5, 'text-anchor': 'middle' }, label));
+  group.onclick = () => { pause(); show(step, false); };
+  return group;
+}
+
+function drawCalls() {
+  let y = TOP + 4;
+  const arrows = [], rounds = [];
+  scene.steps.forEach((step, index) => {
+    if (step.round) {
+      y += 6;
+      rounds.push({ name: step.round, top: y });
+      if (step.arrows[0].includes(scene.lanes[0])) y += 14; // this arrow would run through the name of the round
+    }
+    step.arrows.forEach((arrow, position) => arrows.push(drawArrow(index, position, y += ROW, arrow)));
+    if (rounds.length) rounds.at(-1).bottom = y + 6;
+  });
+  const height = y + 12;
+  const picture = svg('svg', { viewBox: `0 0 ${WIDTH} ${height}`, role: 'img', 'aria-label': 'Who calls whom, from top to bottom' });
+  for (const { name, top, bottom } of rounds) {
+    picture.append(svg('rect', { class: 'round', x: 4, y: top, width: WIDTH - 8, height: bottom - top, rx: 8 }),
+      svg('text', { class: 'round-name', x: 12, y: top + 16 }, name));
+  }
+  for (const id of scene.lanes) {
+    const [name, tone] = LANES[id];
+    picture.append(svg('path', { class: 'lane', d: `M${x(id)} ${TOP - 8}V${height}` }),
+      svg('g', { class: `t-${tone}`, 'data-class': id },
+        svg('rect', { class: 'head', x: x(id) - lane() / 2 + 2, y: 10, width: lane() - 4, height: 26, rx: 6 }),
+        svg('text', { class: 'name', x: x(id), y: 27 }, name)));
+  }
+  picture.append(...arrows);
+  byId('calls').replaceChildren(picture);
+}
+
+function drawBox([id, name, job, tone, inside]) {
+  const box = document.createElement('div');
+  box.className = `box t-${tone}${inside ? ' wide' : ''}`;
+  box.dataset.class = id;
+  const title = document.createElement('b'), small = document.createElement('small');
+  title.textContent = name;
+  small.textContent = job;
+  box.append(title, small);
+  if (inside) {
+    const children = document.createElement('div');
+    children.className = 'inside';
+    children.append(...inside.map(drawBox));
+    box.append(children);
+  }
+  return box;
+}
+
+function show(index, move) {
+  now = Math.max(0, Math.min(scene.steps.length - 1, index));
+  const step = scene.steps[now];
+  const called = new Set([...step.arrows.filter(arrow => !arrow[3]).map(arrow => arrow[1]), ...(step.also ?? [])]);
+  if (step.arrows.every(arrow => arrow[3])) step.arrows.forEach(arrow => called.add(arrow[1])); // only an answer
+  const callers = new Set(step.arrows.map(arrow => arrow[0]));
+  document.body.classList.toggle('moving', move);
+  for (const element of document.querySelectorAll('[data-class]')) {
+    element.classList.toggle('to', called.has(element.dataset.class));
+    element.classList.toggle('from', callers.has(element.dataset.class) && !called.has(element.dataset.class));
+  }
+  for (const arrow of document.querySelectorAll('.arrow')) {
+    arrow.classList.toggle('now', +arrow.dataset.step === now);
+    arrow.classList.toggle('later', +arrow.dataset.step > now);
+  }
+  byId('title').textContent = step.title;
+  byId('body').textContent = step.body;
+  byId('where').textContent = `${step.file.split('/').at(-1)}:${step.line}`;
+  byId('code').textContent = step.code;
+  [byId('passed-title').textContent, byId('passed').textContent] = step.passed;
+  byId('passed').scrollTop = 0;
+  byId('place').textContent = `Step ${now + 1} of ${scene.steps.length}`;
+  byId('back').disabled = now === 0;
+  const last = now === scene.steps.length - 1;
+  byId('next').disabled = last && scene === SCENES.at(-1);
+  byId('next').textContent = last && scene !== SCENES.at(-1) ? 'Next story' : 'Next';
+  history.replaceState(null, '', `#${SCENES.indexOf(scene) + 1}-${now + 1}`);
+  clearTimeout(timer);
+  if (!playing) return;
+  if (last) return pause();
+  timer = setTimeout(() => show(now + 1, true), 4000 + step.body.length * 45);
+}
+
+function open(index, step, move) {
+  scene = SCENES[index] ?? SCENES[0];
+  drawCalls();
+  [...byId('scenes').children].forEach((button, at) => button.setAttribute('aria-current', SCENES[at] === scene));
+  show(step, move);
+}
+
+function next() {
+  if (now < scene.steps.length - 1) show(now + 1, true);
+  else if (scene !== SCENES.at(-1)) open(SCENES.indexOf(scene) + 1, 0, true);
+}
+
+function pause() {
+  playing = false;
+  clearTimeout(timer);
+  byId('play').textContent = 'Play';
+}
+
+function toggle() {
+  if (playing) return pause();
+  playing = true;
+  byId('play').textContent = 'Pause';
+  show(now === scene.steps.length - 1 ? 0 : now + 1, true);
+}
+
+byId('next').onclick = next;
+byId('back').onclick = () => { pause(); show(now - 1, false); };
+byId('restart').onclick = () => { show(0, true); byId('next').focus(); };
+byId('play').onclick = toggle;
+addEventListener('keydown', event => {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === 'ArrowRight') byId('next').click();
+  else if (event.key === 'ArrowLeft') byId('back').click();
+  else if (event.key === 'Home') byId('restart').click();
+  else if (event.key === ' ' && event.target.tagName !== 'BUTTON') toggle();
+  else return;
+  event.preventDefault();
+});
+/** Such as #2-5: story 2, step 5. */
+function openLink() {
+  const [, index, step] = /^#(\d+)-(\d+)$/.exec(location.hash) ?? [undefined, 1, 1];
+  open(index - 1, step - 1, false);
+}
+addEventListener('hashchange', openLink);
+SCENES.forEach(({ name }, index) => {
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.onclick = () => { pause(); open(index, 0, true); };
+  byId('scenes').append(button);
+});
+byId('map').append(drawBox(MAP));
+openLink();
+</script>
+</body>
+</html>
